@@ -78,6 +78,7 @@ pub struct FolderDeleteResult {
 pub struct AppSettings {
     pub theme: Option<String>,
     pub terminal_font_size: Option<u32>,
+    pub ui_scale: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -85,6 +86,7 @@ pub struct AppSettings {
 pub struct AppSettingsPatch {
     pub theme: Option<String>,
     pub terminal_font_size: Option<i64>,
+    pub ui_scale: Option<i64>,
 }
 
 #[derive(Clone, Deserialize)]

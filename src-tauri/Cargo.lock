@@ -1847,7 +1847,6 @@ dependencies = [
  "hkdf",
  "hmac",
  "keyring",
- "quick-xml",
  "rusqlite",
  "serde",
  "serde_json",

@@ -60,7 +60,7 @@ export function AboutDialog({ version, onClose }: AboutDialogProps) {
         </dl>
 
         <p className="form-note">
-          <InfoIcon size={14} />
+          <InfoIcon size={16} />
           <span>
             Passwords, TACACS Send Strings, and Sync group secrets are stored only in your OS
             keyring and are never written in plaintext to SQLite or logs.

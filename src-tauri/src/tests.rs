@@ -520,29 +520,35 @@ fn settings_roundtrip_and_validation() {
     let defaults = service.get_app_settings().expect("defaults should load");
     assert!(defaults.theme.is_none());
     assert!(defaults.terminal_font_size.is_none());
+    assert!(defaults.ui_scale.is_none());
 
     let updated = service
         .update_app_settings(AppSettingsPatch {
             theme: Some("light".to_string()),
             terminal_font_size: Some(15),
+            ui_scale: Some(125),
         })
         .expect("settings should update");
     assert_eq!(updated.theme.as_deref(), Some("light"));
     assert_eq!(updated.terminal_font_size, Some(15));
+    assert_eq!(updated.ui_scale, Some(125));
 
     let partial = service
         .update_app_settings(AppSettingsPatch {
             theme: None,
             terminal_font_size: Some(17),
+            ui_scale: None,
         })
         .expect("partial settings should update");
     assert_eq!(partial.theme.as_deref(), Some("light"));
     assert_eq!(partial.terminal_font_size, Some(17));
+    assert_eq!(partial.ui_scale, Some(125));
 
     let invalid_theme = service
         .update_app_settings(AppSettingsPatch {
             theme: Some("neon".to_string()),
             terminal_font_size: None,
+            ui_scale: None,
         })
         .expect_err("invalid theme should fail");
     assert!(matches!(invalid_theme, AppError::Validation(_)));
@@ -551,12 +557,23 @@ fn settings_roundtrip_and_validation() {
         .update_app_settings(AppSettingsPatch {
             theme: None,
             terminal_font_size: Some(21),
+            ui_scale: None,
         })
         .expect_err("invalid font size should fail");
     assert!(matches!(invalid_font, AppError::Validation(_)));
+
+    let invalid_scale = service
+        .update_app_settings(AppSettingsPatch {
+            theme: None,
+            terminal_font_size: None,
+            ui_scale: Some(250),
+        })
+        .expect_err("invalid display scale should fail");
+    assert!(matches!(invalid_scale, AppError::Validation(_)));
     let unchanged = service.get_app_settings().expect("settings should load");
     assert_eq!(unchanged.theme.as_deref(), Some("light"));
     assert_eq!(unchanged.terminal_font_size, Some(17));
+    assert_eq!(unchanged.ui_scale, Some(125));
 }
 
 #[test]
@@ -582,6 +599,7 @@ fn data_persists_across_database_reopen() {
             .update_app_settings(AppSettingsPatch {
                 theme: Some("dark".to_string()),
                 terminal_font_size: Some(16),
+                ui_scale: Some(110),
             })
             .expect("settings should update");
         (folder.id, session.id)
@@ -623,6 +641,7 @@ fn data_persists_across_database_reopen() {
     let settings = reopened.get_app_settings().expect("settings should load");
     assert_eq!(settings.theme.as_deref(), Some("dark"));
     assert_eq!(settings.terminal_font_size, Some(16));
+    assert_eq!(settings.ui_scale, Some(110));
 }
 
 #[test]

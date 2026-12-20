@@ -17,7 +17,7 @@ export function SessionItem({
   onOpenSession,
   onContextMenu,
 }: SessionItemProps) {
-  const paddingLeft = 8 + depth * 14;
+  const paddingLeft = 10 + depth * 16;
 
   return (
     <button

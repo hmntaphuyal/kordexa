@@ -9,74 +9,78 @@ commercial terminal clients, with first-class support for network engineering wo
 
 Kordexa is licensed under the [Apache License 2.0](LICENSE).
 
-> **Project status — Milestone 3 (SQLite Session Persistence) complete.**
-> Kordexa now saves sessions, nested folders and application settings in a local SQLite database
-> using versioned migrations. Passwords are stored only in the operating system credential
-> manager; SQLite keeps a non-sensitive credential reference. The title bar connection is not
-> implemented yet — tabs open saved sessions and clearly show “Not connected” until the Telnet
-> engine arrives in Milestone 4. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Project status — core desktop milestones implemented.**
+> Kordexa includes SQLite-backed sessions/folders/settings, OS-keyring credentials, a real async
+> Telnet engine with negotiation and reconnect, temporary in-memory connections, a dense native-style
+> desktop UI with light/dark/system themes and display scaling, TACACS buttons, global sync core,
+> and Linux packaging/icon integration. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Current features
 
 - Tauri 2 desktop application with a Rust backend and React + TypeScript + Vite frontend.
+- **Real async Telnet engine** (Tokio + `futures-util`) with RFC-style negotiation (IAC, ECHO,
+  SGA, NAWS, terminal type), configurable connect timeout, clean disconnect, reconnect and
+  remote-close handling, per-tab resources and bounded, efficient output delivery.
+- **Mandatory unencrypted Telnet warning** before every saved-session, reconnect or temporary
+  connection. No sensitive data is logged.
+- **Temporary Telnet connections**: quick-connect dialog (host, port, optional username/password,
+  terminal type, timeout) using in-memory-only state and credentials; temporary tabs are clearly
+  marked `TEMP`, never touch SQLite, and discard credentials on close.
 - **SQLite persistence** in the OS application-data directory with transactional migrations
   (`schema_migrations`), foreign keys and check constraints. Tables: `sessions`, `folders`,
-  `settings` (plus the migration table). No raw SQL is exposed over IPC.
+  `settings`, TACACS and sync tables (plus the migration table). No raw SQL is exposed over IPC.
 - **Session Manager**: create, edit, duplicate, move (via folder selection), search/filter and
   delete saved Telnet sessions; create, rename and delete nested folders. Session names are
   unique case-insensitively. Deleting a folder promotes its direct child folders and sessions to
-  the deleted folder's parent instead of deleting them. Loading, error, retry and save-in-progress
-  states are handled in the UI.
+  the deleted folder's parent instead of deleting them.
 - **Credential management**: optional password storage through the OS credential manager
   (`keyring`: Secret Service on Linux, Credential Manager on Windows, Keychain on macOS).
   SQLite stores only a reference and the frontend only learns whether a credential exists.
   Password changes rotate the reference and delete the old entry; deleting a session removes its
   credential. If secure storage is unavailable, Kordexa reports an error and never falls back to
   plaintext.
-- **Persisted preferences**: theme (dark/light) and terminal font size (11–20px) are written to
-  the SQLite `settings` table, with localStorage kept as a browser-preview fallback.
-- Dark (default) and light themes driven by CSS variables, with automatic logo selection for the
-  active theme (dark-bg / light-bg brand assets).
-- Compact application header with sidebar toggle, new session action, theme toggle and settings
-  panel (theme, terminal font size, storage information and Telnet security notes).
-- Collapsible Session Manager sidebar with filter input, expandable hierarchical folders,
-  disconnected status indicators and session/folder context menus.
-- Multi-tab terminal workspace with independent xterm.js instances (Fit, Search and Unicode 11
-  addons), active-tab highlighting, ANSI palette, responsive sizing and an empty workspace state.
-  Tabs represent saved sessions; each shows an honest local “Not connected” screen until the
-  Telnet engine is implemented.
-- One universal search input (`Search terminal output...`) for arbitrary text in the active tab,
-  with case-insensitive matching, highlighted results, match count, next/previous navigation
-  (buttons, Enter / Shift+Enter), clear (button or Escape) and empty-result handling.
-- Status bar showing connection state (`Not connected`), active session, protocol/Telnet notice,
-  Telnet-unencrypted warning, theme and application version.
-- Application icons generated from `public/assets/branding/kordexa-icon.svg` for Linux, Windows
-  and macOS packaging.
-- Restrictive Tauri capability set (no shell, filesystem or HTTP permissions).
-- Typed Rust Tauri commands for sessions, folders, settings, credentials and application info.
+- **Per-TACACS credential manager & button bar**: reusable login entries, OS-keyring storage,
+  sync inclusion/exclusion control, login autofill and Send String buttons.
+- **Global Configuration Sync (core)**: groups, members/roles, signed versions, audit log,
+  portable package preview/import/export operations and peer management.
+- **Persisted preferences**: theme (`system`, `dark`, `light`), terminal font size (11–20px) and
+  interface display scale (75–175%) are written to the SQLite `settings` table, with localStorage
+  kept as a browser-preview fallback. Display scale applies to the whole WebView (including
+  terminals) via the native zoom API and refits terminal views.
+- **Dense native-style desktop UI**: compact app menu bar (File/Edit/View/Session/Tools/Help),
+  resizable session sidebar tree, draggable/reorderable terminal tabs, terminal find overlay,
+  notes/TACACS bottom panel, compact status bar, accessible context menus/dialogs, native
+  window decorations, persisted window geometry, and keyboard shortcuts. Minimum window 900×560.
+- **Themes**: system-following by default with explicit dark/light overrides.
+- **App icon & Linux identity**: bold high-contrast application icon generated for every Tauri
+  target, hicolor PNG/SVG installer, desktop entry with `StartupWMClass`, and Linux bundle config
+  including all icon sizes.
+- Restrictive Tauri capability set (no shell or filesystem permissions; explicit window/webview
+  permissions only).
+- Typed Rust Tauri commands for sessions, folders, settings, credentials, Telnet, TACACS, sync
+  and application info.
 
 ## Planned features
 
-- Multiple simultaneous Telnet sessions in tabs with independent buffers, a real async Telnet
-  engine, negotiation (IAC, NAWS) and connection/reconnect controls.
-- Capture of full terminal output in the backend for universal search across sessions.
-- Linux AppImage and Debian packages, followed by Windows and macOS builds.
-- Future protocol support (SSH, serial) behind a protocol-agnostic session layer.
+- SSH, serial and additional protocols behind the protocol-agnostic session layer.
+- Backend capture of full terminal output for universal search across sessions.
+- Windows and macOS release packaging and signing.
+- Further Global Sync networking (Ed25519 + TLS 1.3 + VPN) and cross-device frontend flows.
 
 ## Security note
 
 **Telnet is unencrypted.** Credentials, commands and terminal output sent over a Telnet session
-can be read or modified by anyone on the network path. Kordexa will warn clearly for Telnet
-sessions and never implies that Telnet traffic is protected. Saved passwords are never written to
-SQLite, localStorage, sessionStorage, debug output or application logs. See
-[SECURITY.md](SECURITY.md).
+can be read or modified by anyone on the network path. Kordexa warns clearly before every Telnet
+connection and never implies that Telnet traffic is protected. Saved passwords are never written
+to SQLite, localStorage, sessionStorage, debug output or application logs; temporary passwords
+live only in memory until the tab closes. See [SECURITY.md](SECURITY.md).
 
 ## Technology stack
 
 | Layer               | Technology                                             |
 | ------------------- | ------------------------------------------------------ |
 | Desktop framework   | Tauri 2                                                |
-| Backend             | Rust, SQLite via `rusqlite` (bundled), `keyring`       |
+| Backend             | Rust, Tokio, SQLite via `rusqlite` (bundled), `keyring` |
 | Frontend            | React, TypeScript (strict), Vite                       |
 | Terminal emulator   | xterm.js + Fit, Search and Unicode 11 addons           |
 | Styling             | Modern CSS with semantic CSS variables                 |
@@ -152,14 +156,20 @@ src-tauri/
   src/commands/            Typed Rust commands exposed over Tauri IPC
   src/database/            SQLite connection, migrations and repositories
   src/credentials/         CredentialStore abstraction and OS keyring implementation
-  src/services/            Validation + database/credential orchestration
-docs/                      Architecture, development guide, roadmap, dependency licences
+  src/services/            Validation + database/credential/Telnet orchestration
+  src/telnet/              Async Telnet protocol parser, negotiation and connection manager
+  src/tacacs/              TACACS Send String parser and command execution helpers
+  src/sync/                Global configuration sync core
+packaging/linux/           Desktop entry and hicolor icon installer
+docs/                      Architecture, user guide, Linux packaging, development, roadmap, licences
 ```
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT.md)
+- [User guide](docs/USER_GUIDE.md)
+- [Linux packaging & desktop icons](docs/LINUX_PACKAGING.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Dependencies and licences](docs/DEPENDENCIES.md)
 - [Changelog](CHANGELOG.md)

@@ -4,7 +4,7 @@ interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'width' | 'height'> {
   size?: number;
 }
 
-function Svg({ size = 16, children, ...props }: IconProps) {
+function Svg({ size = 18, children, ...props }: IconProps) {
   return (
     <svg
       width={size}
@@ -12,7 +12,7 @@ function Svg({ size = 16, children, ...props }: IconProps) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

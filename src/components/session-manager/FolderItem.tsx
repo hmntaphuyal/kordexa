@@ -35,15 +35,15 @@ export function FolderItem({
 }: FolderItemProps) {
   const { folder, children, sessions } = node;
   const expanded = filterActive || expandedFolderIds.has(folder.id);
-  const paddingLeft = 8 + depth * 14;
+  const paddingLeft = 10 + depth * 16;
 
   const rowContent = (
     <>
       <span className="folder-row__chevron" aria-hidden="true">
-        {expanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+        {expanded ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
       </span>
       <span className="folder-row__icon" aria-hidden="true">
-        {expanded ? <FolderOpenIcon size={15} /> : <FolderIcon size={15} />}
+        {expanded ? <FolderOpenIcon size={17} /> : <FolderIcon size={17} />}
       </span>
       <span className="folder-row__name">{folder.name}</span>
       <span className="folder-row__count">{sessions.length + countDescendantSessions(node)}</span>

@@ -2,7 +2,11 @@ import { useEffect, useRef } from 'react';
 
 import {
   MAX_TERMINAL_FONT_SIZE,
+  MAX_UI_SCALE,
   MIN_TERMINAL_FONT_SIZE,
+  MIN_UI_SCALE,
+  UI_SCALE_STEP,
+  DEFAULT_UI_SCALE,
 } from '../../hooks/useTerminalSettings';
 import type { ThemePreference } from '../../hooks/useTheme';
 import {
@@ -25,6 +29,13 @@ interface SettingsPanelProps {
   onIncreaseFontSize: () => void;
   canDecreaseFontSize: boolean;
   canIncreaseFontSize: boolean;
+  uiScale: number;
+  onSetUiScale: (value: number) => void;
+  onDecreaseUiScale: () => void;
+  onIncreaseUiScale: () => void;
+  onResetUiScale: () => void;
+  canDecreaseUiScale: boolean;
+  canIncreaseUiScale: boolean;
   version: string;
   onClose: () => void;
 }
@@ -38,6 +49,13 @@ export function SettingsPanel({
   onIncreaseFontSize,
   canDecreaseFontSize,
   canIncreaseFontSize,
+  uiScale,
+  onSetUiScale,
+  onDecreaseUiScale,
+  onIncreaseUiScale,
+  onResetUiScale,
+  canDecreaseUiScale,
+  canIncreaseUiScale,
   version,
   onClose,
 }: SettingsPanelProps) {
@@ -84,7 +102,7 @@ export function SettingsPanel({
             aria-label="Close settings"
             title="Close settings"
           >
-            <XIcon size={15} />
+            <XIcon size={17} />
           </button>
         </div>
 
@@ -104,7 +122,7 @@ export function SettingsPanel({
                 onClick={() => onChangePreference('system')}
                 aria-pressed={preference === 'system'}
               >
-                <MonitorIcon size={15} />
+                <MonitorIcon size={17} />
                 System
               </button>
               <button
@@ -113,7 +131,7 @@ export function SettingsPanel({
                 onClick={() => onChangePreference('dark')}
                 aria-pressed={preference === 'dark'}
               >
-                <MoonIcon size={15} />
+                <MoonIcon size={17} />
                 Dark
               </button>
               <button
@@ -122,8 +140,70 @@ export function SettingsPanel({
                 onClick={() => onChangePreference('light')}
                 aria-pressed={preference === 'light'}
               >
-                <SunIcon size={15} />
+                <SunIcon size={17} />
                 Light
+              </button>
+            </div>
+          </section>
+
+          <section className="settings-section" aria-labelledby="settings-display">
+            <h3 id="settings-display" className="settings-section__title">
+              Display scale
+            </h3>
+            <p className="settings-section__desc">
+              Zoom the entire interface, including the terminal, for large or high-DPI displays.
+            </p>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row__label">Interface scale</div>
+                <p className="settings-row__hint">
+                  {MIN_UI_SCALE}%–{MAX_UI_SCALE}% · applied immediately and remembered
+                </p>
+              </div>
+              <div className="stepper" role="group" aria-label="Interface display scale">
+                <button
+                  type="button"
+                  className="icon-button icon-button--sm"
+                  onClick={onDecreaseUiScale}
+                  disabled={!canDecreaseUiScale}
+                  aria-label="Decrease interface scale"
+                  title={`Decrease display scale (min ${MIN_UI_SCALE}%)`}
+                >
+                  <MinusIcon />
+                </button>
+                <span className="stepper__value" aria-live="polite">
+                  {uiScale}%
+                </span>
+                <button
+                  type="button"
+                  className="icon-button icon-button--sm"
+                  onClick={onIncreaseUiScale}
+                  disabled={!canIncreaseUiScale}
+                  aria-label="Increase interface scale"
+                  title={`Increase display scale (max ${MAX_UI_SCALE}%)`}
+                >
+                  <PlusIcon />
+                </button>
+              </div>
+            </div>
+            <input
+              className="font-slider"
+              type="range"
+              min={MIN_UI_SCALE}
+              max={MAX_UI_SCALE}
+              step={UI_SCALE_STEP}
+              value={uiScale}
+              onChange={(event) => onSetUiScale(Number(event.target.value))}
+              aria-label="Interface display scale"
+            />
+            <div className="settings-scale-footer">
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                onClick={onResetUiScale}
+                disabled={uiScale === DEFAULT_UI_SCALE}
+              >
+                Reset to 100%
               </button>
             </div>
           </section>
@@ -148,7 +228,7 @@ export function SettingsPanel({
                   aria-label="Decrease terminal font size"
                   title={`Decrease font size (min ${MIN_TERMINAL_FONT_SIZE}px)`}
                 >
-                  <MinusIcon size={14} />
+                  <MinusIcon size={16} />
                 </button>
                 <span className="stepper__value" aria-live="polite">
                   {fontSize}px
@@ -161,7 +241,7 @@ export function SettingsPanel({
                   aria-label="Increase terminal font size"
                   title={`Increase font size (max ${MAX_TERMINAL_FONT_SIZE}px)`}
                 >
-                  <PlusIcon size={14} />
+                  <PlusIcon size={16} />
                 </button>
               </div>
             </div>
@@ -182,7 +262,7 @@ export function SettingsPanel({
               Session storage
             </h3>
             <div className="settings-info">
-              <InfoIcon size={14} />
+              <InfoIcon size={16} />
               <span>
                 Sessions, folders and preferences are stored in the local Kordexa SQLite database
                 in your operating-system app data directory. Passwords are kept separately in the
@@ -196,7 +276,7 @@ export function SettingsPanel({
               Security
             </h3>
             <div className="settings-warning">
-              <WarningIcon size={14} />
+              <WarningIcon size={16} />
               <span>
                 <strong>Telnet is unencrypted.</strong> Credentials and terminal traffic are not
                 protected. Kordexa will always show this warning for Telnet sessions.

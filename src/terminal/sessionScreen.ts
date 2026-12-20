@@ -33,9 +33,9 @@ export function buildSessionScreen(tab: TerminalTab, version: string): string {
   if (!tab.supported) {
     lines.push(
       `  ${RED}${BOLD}This protocol is not supported.${RESET}`,
-      `  ${protocol} imported settings are preserved as metadata only. The session`,
-      '  cannot be connected until that protocol is implemented, and it will not',
-      '  be silently converted to Telnet.',
+      `  Saved ${protocol} settings are preserved, but the session cannot be`,
+      '  connected until that protocol is implemented. It will not be silently',
+      '  converted to Telnet.',
       '',
     );
   } else {

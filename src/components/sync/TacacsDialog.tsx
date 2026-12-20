@@ -192,12 +192,12 @@ export function TacacsDialog({
       <div className="form-grid">
         {error ? (
           <p className="form-error" role="alert">
-            <WarningIcon size={13} /> {error}
+            <WarningIcon size={15} /> {error}
           </p>
         ) : null}
         {notice ? (
           <p className="form-note" role="status">
-            <InfoIcon size={13} /> {notice}
+            <InfoIcon size={15} /> {notice}
           </p>
         ) : null}
 
@@ -328,7 +328,7 @@ export function TacacsDialog({
                 </button>
               ) : null}
               <button type="submit" className="button button--primary button--sm" disabled={saving}>
-                <KeyIcon size={13} />
+                <KeyIcon size={15} />
                 {saving ? 'Saving…' : editingId ? 'Save button' : 'OK — Add button'}
               </button>
             </div>
@@ -392,7 +392,7 @@ export function TacacsDialog({
                       onClick={() => startEdit(entry)}
                       title="Edit"
                     >
-                      <EditIcon size={14} />
+                      <EditIcon size={16} />
                     </button>
                     <button
                       type="button"
@@ -400,7 +400,7 @@ export function TacacsDialog({
                       onClick={() => void handleDelete(entry)}
                       title="Delete"
                     >
-                      <TrashIcon size={14} />
+                      <TrashIcon size={16} />
                     </button>
                   </div>
                 </div>

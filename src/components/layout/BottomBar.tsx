@@ -165,7 +165,7 @@ export function BottomBar({
                 title="Decrease notes height"
                 aria-label="Decrease notes height"
               >
-                <MinusIcon size={13} />
+                <MinusIcon size={15} />
               </button>
               <button
                 type="button"
@@ -174,7 +174,7 @@ export function BottomBar({
                 title="Increase notes height"
                 aria-label="Increase notes height"
               >
-                <PlusIcon size={13} />
+                <PlusIcon size={15} />
               </button>
               <button
                 type="button"
@@ -183,7 +183,7 @@ export function BottomBar({
                 onClick={handleSendNotes}
                 title={`Send text to active connected Telnet session (${shortcut('Enter')})`}
               >
-                <SendIcon size={12} />
+                <SendIcon size={14} />
                 Send
               </button>
               <button
@@ -290,7 +290,7 @@ export function BottomBar({
             aria-label="Add TACACS button"
             title="Add / manage TACACS Send String buttons"
           >
-            <PlusIcon size={15} />
+            <PlusIcon size={17} />
           </button>
           <button
             type="button"
@@ -299,7 +299,7 @@ export function BottomBar({
             aria-label="About Kordexa"
             title="About Kordexa & Developer"
           >
-            <InfoIcon size={15} />
+            <InfoIcon size={17} />
           </button>
         </div>
       </div>

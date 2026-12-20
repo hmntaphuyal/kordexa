@@ -107,7 +107,7 @@ export function FolderFormDialog({
         ) : null}
 
         <p className="form-note">
-          <InfoIcon size={14} />
+          <InfoIcon size={16} />
           <span>Folders are stored in the local Kordexa SQLite database.</span>
         </p>
       </form>

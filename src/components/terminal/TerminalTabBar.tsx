@@ -121,7 +121,7 @@ export function TerminalTabBar({
                   title="Close tab"
                   onClick={() => onClose(tab.id)}
                 >
-                  <XIcon size={12} />
+                  <XIcon size={14} />
                 </button>
               </div>
             );
@@ -135,7 +135,7 @@ export function TerminalTabBar({
         aria-label="Add a new session"
         title="New session"
       >
-        <PlusIcon size={15} />
+        <PlusIcon size={17} />
       </button>
     </div>
   );

@@ -3,22 +3,38 @@
 ## Saved Sessions & Telnet
 
 1. Click **New session** (`+`) in the Session Manager or header to save a Telnet device.
-2. Double-click a session to open a tab.
-3. Click **Connect** — Kordexa always displays an unencrypted Telnet warning before opening the
-   socket.
-4. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
+2. Click a session to open its tab. Kordexa immediately opens the unencrypted Telnet confirmation
+   dialog for it; click **Connect over Telnet** to connect.
+3. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
+
+
+## Display Scale, Theme & Keyboard Shortcuts
+
+- Open **Settings** (`Ctrl/Cmd+,`) to switch between System, Dark and Light themes, adjust the
+  terminal font size (11–20px) and change the interface display scale (75–175%). Zoom is applied
+  immediately, saved, and terminals are refitted automatically.
+- **View → Zoom In / Zoom Out / Reset Zoom** (or `Ctrl/Cmd+Shift+=`, `Ctrl/Cmd+Shift+-`,
+  `Ctrl/Cmd+Shift+0`) scale the entire interface.
+- `Ctrl/Cmd++` / `Ctrl/Cmd+-` / `Ctrl/Cmd+0` adjust the terminal font size only.
+- `Ctrl/Cmd+F` opens the find overlay for the active terminal; `Escape` closes it.
+- `Ctrl/Cmd+B` toggles the sidebar, `Ctrl/Cmd+J` toggles the bottom notes panel, `Ctrl/Cmd+N` opens
+  New Session, `Ctrl/Cmd+Shift+O` opens Quick Connect and `Ctrl/Cmd+W` closes the active tab.
+- `Ctrl/Cmd+Tab` / `Ctrl/Cmd+Shift+Tab` switch tabs.
+
+## Telnet Security & Troubleshooting
+
+Telnet is unencrypted; Kordexa always asks for confirmation before connecting. If a connection
+fails, the message distinguishes refused connections, timeouts, unknown hosts, permission errors
+and missing local routes. Verify the host/port, local network or VPN route, and that the device's
+Telnet service is listening. Closing a tab or clicking Disconnect immediately cancels the socket
+and releases resources.
 
 ## Temporary Telnet Connection
 
 Click the **lightning-bolt icon** in the Session Manager header to connect to a host without
-creating or modifying any saved session or folder. Temporary passwords stay in memory only and are
-discarded when the tab closes.
-
-## Importing from SecureCRT
-
-Click the **Upload icon** in the Session Manager header, select your SecureCRT XML export, review
-the preview (sessions, folders, unsupported protocols, conflicts, and omitted credentials), choose
-conflict handling, and confirm. Passwords are never imported — add them via the OS keyring.
+creating or modifying any saved session or folder. After submitting the temporary connection form,
+its tab opens and the unencrypted Telnet confirmation dialog appears automatically. Temporary
+passwords stay in memory only and are discarded when the tab closes.
 
 ## TACACS & Saved Credentials (Per-Entry Sync Control)
 

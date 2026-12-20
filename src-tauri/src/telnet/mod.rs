@@ -395,11 +395,27 @@ fn emit_state(
 
 fn friendly_connect_error(error: &std::io::Error, host: &str, port: u16) -> String {
     match error.kind() {
-        std::io::ErrorKind::ConnectionRefused => {
-            format!("Connection refused by {host}:{port}.")
+        std::io::ErrorKind::ConnectionRefused => format!(
+            "Connection refused by {host}:{port}. Make sure a Telnet service is listening on that port."
+        ),
+        std::io::ErrorKind::TimedOut => format!(
+            "Connection to {host}:{port} timed out. Check the host address, port and network/VPN connectivity."
+        ),
+        std::io::ErrorKind::NotFound => {
+            format!("Host {host} could not be found. Check the hostname or IP address.")
         }
-        std::io::ErrorKind::TimedOut => format!("Connection to {host}:{port} timed out."),
-        std::io::ErrorKind::NotFound => format!("Host {host} could not be found."),
+        std::io::ErrorKind::PermissionDenied => format!(
+            "Permission denied while connecting to {host}:{port}. Check firewall or local security settings."
+        ),
+        std::io::ErrorKind::AddrNotAvailable => format!(
+            "No local network route is available to reach {host}:{port}."
+        ),
+        std::io::ErrorKind::NetworkUnreachable => format!(
+            "Network is unreachable while connecting to {host}:{port}. Check network/VPN connectivity."
+        ),
+        std::io::ErrorKind::HostUnreachable => format!(
+            "No route to host {host}:{port}. Check network/VPN connectivity."
+        ),
         _ => format!("Unable to connect to {host}:{port}: {error}"),
     }
 }
@@ -700,6 +716,24 @@ impl LoginAutomation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connect_errors_are_actionable_and_include_target() {
+        let refused = std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "refused");
+        let message = friendly_connect_error(&refused, "192.0.2.10", 23);
+        assert!(message.contains("192.0.2.10:23"));
+        assert!(message.contains("Connection refused"));
+
+        let timed_out = std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out");
+        let message = friendly_connect_error(&timed_out, "192.0.2.10", 2323);
+        assert!(message.contains("timed out"));
+        assert!(message.contains("192.0.2.10:2323"));
+
+        let other = std::io::Error::other("no route to host");
+        let message = friendly_connect_error(&other, "192.0.2.10", 23);
+        assert!(message.contains("Unable to connect to 192.0.2.10:23"));
+        assert!(message.contains("no route to host"));
+    }
 
     #[test]
     fn connection_id_validation_rejects_unsafe_values() {

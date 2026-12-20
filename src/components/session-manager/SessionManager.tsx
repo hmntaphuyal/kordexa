@@ -17,7 +17,6 @@ import {
   PlusIcon,
   SearchIcon,
   TrashIcon,
-  UploadIcon,
   WarningIcon,
   XIcon,
 } from '../common/icons';
@@ -31,7 +30,6 @@ interface SessionManagerProps {
   activeSessionId: string | null;
   onOpenSession: (session: SavedSession) => void;
   onOpenTemporary: () => void;
-  onOpenImport: () => void;
   newSessionRequest: number;
   onNewSessionHandled: () => void;
 }
@@ -59,7 +57,6 @@ export function SessionManager({
   activeSessionId,
   onOpenSession,
   onOpenTemporary,
-  onOpenImport,
   newSessionRequest,
   onNewSessionHandled,
 }: SessionManagerProps) {
@@ -259,24 +256,24 @@ export function SessionManager({
       menuItems = [
         {
           label: 'Open session',
-          icon: <PlayIcon size={14} />,
+          icon: <PlayIcon size={16} />,
           onClick: () => onOpenSession(session),
         },
         {
           label: 'Edit session',
-          icon: <EditIcon size={14} />,
+          icon: <EditIcon size={16} />,
           onClick: () => setDialog({ kind: 'session', session, folderId: session.folderId }),
         },
         {
           label: 'Duplicate',
-          icon: <CopyIcon size={14} />,
+          icon: <CopyIcon size={16} />,
           onClick: () => {
             void duplicateSession(session.id).catch(() => undefined);
           },
         },
         {
           label: 'Delete session',
-          icon: <TrashIcon size={14} />,
+          icon: <TrashIcon size={16} />,
           danger: true,
           dividerBefore: true,
           onClick: () => requestDeleteSession(session),
@@ -289,22 +286,22 @@ export function SessionManager({
       menuItems = [
         {
           label: 'New session here',
-          icon: <PlusIcon size={14} />,
+          icon: <PlusIcon size={16} />,
           onClick: () => openAddSession(folder.id),
         },
         {
           label: 'New folder here',
-          icon: <FolderPlusIcon size={14} />,
+          icon: <FolderPlusIcon size={16} />,
           onClick: () => setDialog({ kind: 'folder', folder: null, parentId: folder.id }),
         },
         {
           label: 'Rename folder',
-          icon: <EditIcon size={14} />,
+          icon: <EditIcon size={16} />,
           onClick: () => setDialog({ kind: 'folder', folder, parentId: folder.parentId }),
         },
         {
           label: 'Delete folder',
-          icon: <TrashIcon size={14} />,
+          icon: <TrashIcon size={16} />,
           danger: true,
           dividerBefore: true,
           onClick: () => requestDeleteFolder(folder),
@@ -342,16 +339,7 @@ export function SessionManager({
             aria-label="Quick temporary Telnet connection"
             title="Temporary Telnet connection (not saved)"
           >
-            <BoltIcon size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-button icon-button--sm"
-            onClick={onOpenImport}
-            aria-label="Import from SecureCRT"
-            title="Import sessions from SecureCRT XML"
-          >
-            <UploadIcon size={15} />
+            <BoltIcon size={17} />
           </button>
           <button
             type="button"
@@ -360,7 +348,7 @@ export function SessionManager({
             aria-label="New session"
             title="New session"
           >
-            <PlusIcon size={15} />
+            <PlusIcon size={17} />
           </button>
           <button
             type="button"
@@ -369,14 +357,14 @@ export function SessionManager({
             aria-label="New folder"
             title="New folder"
           >
-            <FolderPlusIcon size={15} />
+            <FolderPlusIcon size={17} />
           </button>
         </div>
       </div>
 
       <div className="session-sidebar__filter">
         <div className="search-field search-field--sm">
-          <SearchIcon size={14} className="search-field__icon" />
+          <SearchIcon size={16} className="search-field__icon" />
           <input
             type="text"
             className="search-field__input"
@@ -395,7 +383,7 @@ export function SessionManager({
               aria-label="Clear session filter"
               title="Clear filter"
             >
-              <XIcon size={12} />
+              <XIcon size={14} />
             </button>
           ) : null}
         </div>
@@ -426,7 +414,7 @@ export function SessionManager({
             {error ? (
               <div className="session-sidebar__error" role="alert">
                 <div className="session-sidebar__error-text">
-                  <WarningIcon size={13} />
+                  <WarningIcon size={15} />
                   <span>{error}</span>
                 </div>
                 <div className="session-sidebar__error-actions">
@@ -467,7 +455,7 @@ export function SessionManager({
         className="session-sidebar__footer"
         title="Sessions, folders and settings are stored in SQLite in your app data directory. Passwords stay in the OS credential manager."
       >
-        <InfoIcon size={13} />
+        <InfoIcon size={15} />
         <span>Saved locally in SQLite</span>
       </div>
 

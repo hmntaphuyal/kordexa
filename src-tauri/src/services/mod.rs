@@ -13,7 +13,6 @@ use crate::models::{
     AppSettings, AppSettingsPatch, Folder, FolderDeleteResult, FolderInput, Session, SessionInput,
     SetCredentialInput,
 };
-use crate::securecrt::{self, ImportOptions, ImportPreview, ImportReport};
 use crate::telnet::{ConnectTarget, TelnetConfig, TelnetManager};
 use crate::validation::{
     validate_credential_secret, validate_folder_input, validate_session_input, CredentialChange,
@@ -280,20 +279,6 @@ impl KordexaService {
                 rows,
             ),
         }
-    }
-
-    pub fn preview_securecrt_import(&self, xml: &str) -> Result<ImportPreview, AppError> {
-        self.db
-            .with_conn(|connection| securecrt::preview_securecrt_import(connection, xml))
-    }
-
-    pub fn commit_securecrt_import(
-        &self,
-        xml: &str,
-        options: &ImportOptions,
-    ) -> Result<ImportReport, AppError> {
-        self.db
-            .with_conn(|connection| securecrt::commit_securecrt_import(connection, xml, options))
     }
 
     pub fn list_folders(&self) -> Result<Vec<Folder>, AppError> {

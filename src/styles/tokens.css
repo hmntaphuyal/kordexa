@@ -16,12 +16,12 @@
     'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', 'Fira Code', 'DejaVu Sans Mono',
     ui-monospace, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  --text-2xs: 9.5px;
-  --text-xs: 10.5px;
-  --text-sm: 11.5px;
-  --text-md: 12.5px;
-  --text-lg: 13px;
-  --text-xl: 15px;
+  --text-2xs: 10.5px;
+  --text-xs: 11.5px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 15px;
+  --text-xl: 18px;
 
   /* Compact 4px spacing scale. */
   --space-0: 0;
@@ -35,20 +35,20 @@
   --space-8: 24px;
 
   /* Desktop control metrics. */
-  --menubar-height: 28px;
-  --toolbar-height: 30px;
-  --tabbar-height: 30px;
-  --statusbar-height: 22px;
-  --row-height: 24px;
-  --row-height-compact: 22px;
-  --control-height: 24px;
-  --control-height-sm: 22px;
-  --input-height: 25px;
-  --icon-size: 16px;
+  --menubar-height: 32px;
+  --toolbar-height: 34px;
+  --tabbar-height: 34px;
+  --statusbar-height: 24px;
+  --row-height: 28px;
+  --row-height-compact: 24px;
+  --control-height: 28px;
+  --control-height-sm: 26px;
+  --input-height: 28px;
+  --icon-size: 18px;
 
-  --sidebar-min-width: 176px;
-  --sidebar-max-width: 420px;
-  --sidebar-default-width: 236px;
+  --sidebar-min-width: 192px;
+  --sidebar-max-width: 460px;
+  --sidebar-default-width: 256px;
   --sidebar-width: var(--sidebar-default-width);
 
   --panel-min-height: 54px;

@@ -32,15 +32,15 @@ and transitive dependencies.
 | `keyring` | OS credential manager integration (Secret Service, Credential Manager, Keychain) | MIT OR Apache-2.0 |
 | `thiserror` | Typed application error definitions | MIT OR Apache-2.0 |
 | `uuid` (`v4`) | Session/folder IDs and credential references | Apache-2.0 OR MIT |
+| `tokio` | Async runtime, TCP sockets and timers for Telnet | MIT |
+| `futures-util` | Select/stream combinators used by Telnet tasks | MIT OR Apache-2.0 |
+| `base64` | Encoding Telnet output events over IPC | MIT OR Apache-2.0 |
+| `getrandom`, `hex`, `hkdf`, `hmac`, `sha2` | Sync cryptography primitives | MIT OR Apache-2.0 |
 | `tempfile` (dev only) | Temporary database files in Rust tests | MIT OR Apache-2.0 |
-| `serde_json` (dev only) | JSON assertions in Rust tests | MIT OR Apache-2.0 |
 
 Major runtime libraries linked through Tauri on Linux include GTK 3 (LGPL-2.1+), WebKitGTK
 (LGPL-2.1+ / BSD-style), libsoup 3 (LGPL-2.1+), and JavaScriptCoreGTK (LGPL-2.1+ / BSD-style).
 They are dynamically linked system libraries and are not redistributed in the source repository.
-
-Milestone 4 network dependencies (Tokio and Telnet-related crates) will be documented here when
-introduced, including their licences and security rationale.
 
 ## Branding assets
 

@@ -290,7 +290,7 @@ export function SessionFormDialog({
         ) : null}
 
         <p className="form-note">
-          <InfoIcon size={14} />
+          <InfoIcon size={16} />
           <span>
             Saved to the local SQLite database. Passwords go only to your operating system
             credential manager and are never written to SQLite or local storage.

@@ -39,7 +39,6 @@ interface MenuBarProps {
   onToggleNotes: () => void;
   onNewSession: () => void;
   onQuickConnect: () => void;
-  onImport: () => void;
   onOpenSettings: () => void;
   onOpenTacacs: () => void;
   onOpenSync: () => void;
@@ -53,6 +52,9 @@ interface MenuBarProps {
   onPreviousTab: () => void;
   onIncreaseFontSize: () => void;
   onDecreaseFontSize: () => void;
+  onIncreaseUiScale: () => void;
+  onDecreaseUiScale: () => void;
+  onResetUiScale: () => void;
   onResetLayout: () => void;
 }
 
@@ -67,7 +69,6 @@ export function MenuBar({
   onToggleNotes,
   onNewSession,
   onQuickConnect,
-  onImport,
   onOpenSettings,
   onOpenTacacs,
   onOpenSync,
@@ -81,6 +82,9 @@ export function MenuBar({
   onPreviousTab,
   onIncreaseFontSize,
   onDecreaseFontSize,
+  onIncreaseUiScale,
+  onDecreaseUiScale,
+  onResetUiScale,
   onResetLayout,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -118,11 +122,6 @@ export function MenuBar({
           label: 'Quick Connect…',
           shortcut: shortcut('Shift+O'),
           onSelect: onQuickConnect,
-        },
-        {
-          label: 'Import SecureCRT XML…',
-          onSelect: onImport,
-          dividerBefore: true,
         },
         {
           label: 'Settings…',
@@ -164,6 +163,22 @@ export function MenuBar({
           shortcut: shortcut('J'),
           onSelect: onToggleNotes,
           checked: notesOpen,
+        },
+        {
+          label: 'Zoom In',
+          shortcut: `${MOD_KEY}+Shift+=`,
+          onSelect: onIncreaseUiScale,
+          dividerBefore: true,
+        },
+        {
+          label: 'Zoom Out',
+          shortcut: `${MOD_KEY}+Shift+-`,
+          onSelect: onDecreaseUiScale,
+        },
+        {
+          label: 'Reset Zoom (100%)',
+          shortcut: `${MOD_KEY}+Shift+0`,
+          onSelect: onResetUiScale,
         },
         {
           label: 'Reset Layout',
@@ -225,7 +240,6 @@ export function MenuBar({
       items: [
         { label: 'TACACS Button Manager…', onSelect: onOpenTacacs },
         { label: 'Global Configuration Sync…', onSelect: onOpenSync },
-        { label: 'Import SecureCRT Sessions…', onSelect: onImport, dividerBefore: true },
       ],
     },
     {
@@ -340,7 +354,7 @@ export function MenuBar({
           aria-label="New session"
           title={`New session (${shortcut('N')})`}
         >
-          <PlusIcon size={15} />
+          <PlusIcon size={17} />
         </button>
         <button
           type="button"
@@ -349,7 +363,7 @@ export function MenuBar({
           aria-label="Quick temporary connection"
           title={`Quick Connect (${shortcut('Shift+O')})`}
         >
-          <BoltIcon size={15} />
+          <BoltIcon size={17} />
         </button>
         <button
           type="button"
@@ -358,7 +372,7 @@ export function MenuBar({
           aria-label="TACACS credentials"
           title="TACACS & saved credentials"
         >
-          <KeyIcon size={15} />
+          <KeyIcon size={17} />
         </button>
         <button
           type="button"
@@ -367,7 +381,7 @@ export function MenuBar({
           aria-label="Global Configuration Sync"
           title="Global Configuration Sync"
         >
-          <RefreshIcon size={15} />
+          <RefreshIcon size={17} />
         </button>
         <span className="menubar__separator" aria-hidden="true" />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -378,7 +392,7 @@ export function MenuBar({
           aria-label="Settings"
           title={`Settings (${shortcut(',')})`}
         >
-          <SettingsIcon size={15} />
+          <SettingsIcon size={17} />
         </button>
         <button
           type="button"
@@ -388,7 +402,7 @@ export function MenuBar({
           aria-pressed={!sidebarCollapsed}
           title={`${sidebarCollapsed ? 'Show' : 'Hide'} sidebar (${shortcut('B')})`}
         >
-          <PanelLeftIcon size={15} />
+          <PanelLeftIcon size={17} />
         </button>
       </div>
     </div>

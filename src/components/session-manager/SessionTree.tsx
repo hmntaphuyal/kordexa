@@ -57,7 +57,7 @@ export function SessionTree({
           Add a session to keep Telnet targets organized in folders.
         </p>
         <button type="button" className="button button--primary button--sm" onClick={onAddSession}>
-          <PlusIcon size={14} />
+          <PlusIcon size={16} />
           Add session
         </button>
       </div>

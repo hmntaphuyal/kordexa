@@ -19,8 +19,21 @@ install -Dm644 "$REPO_ROOT/src-tauri/icons/icon.png" \
   "$PREFIX/icons/hicolor/512x512/apps/kordexa.png"
 install -Dm644 "$REPO_ROOT/public/assets/branding/kordexa-icon.svg" \
   "$PREFIX/icons/hicolor/scalable/apps/kordexa.svg"
-install -Dm644 "$REPO_ROOT/packaging/linux/org.kordexa.desktop" \
-  "$PREFIX/applications/org.kordexa.desktop"
+# For a user-local install, also place the built release binary on the user's
+# PATH and point the launcher at its absolute path so the application grid/dock
+# entry works immediately in the current desktop session.
+DESKTOP_SOURCE="$REPO_ROOT/packaging/linux/org.kordexa.desktop"
+if [[ "$PREFIX" == "$HOME/.local/share" || "$PREFIX" == "$HOME/.local/share/" ]] \
+  && [[ "${KORDEXA_INSTALL_BINARY:-1}" == "1" ]] \
+  && [[ -x "$REPO_ROOT/src-tauri/target/release/kordexa" ]]; then
+  install -Dm755 "$REPO_ROOT/src-tauri/target/release/kordexa" "$HOME/.local/bin/kordexa"
+  DESKTOP_SOURCE="$(mktemp)"
+  trap 'rm -f "$DESKTOP_SOURCE"' EXIT
+  sed "s|^Exec=kordexa|Exec=$HOME/.local/bin/kordexa|" \
+    "$REPO_ROOT/packaging/linux/org.kordexa.desktop" > "$DESKTOP_SOURCE"
+fi
+
+install -Dm644 "$DESKTOP_SOURCE" "$PREFIX/applications/org.kordexa.desktop"
 
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$PREFIX/icons/hicolor" || true

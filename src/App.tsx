@@ -5,7 +5,6 @@ import { AboutDialog } from './components/common/AboutDialog';
 import { BottomBar } from './components/layout/BottomBar';
 import { MenuBar } from './components/layout/MenuBar';
 import { StatusBar } from './components/layout/StatusBar';
-import { ImportDialog } from './components/session-manager/ImportDialog';
 import { SessionManager } from './components/session-manager/SessionManager';
 import { TemporaryConnectionDialog } from './components/session-manager/TemporaryConnectionDialog';
 import { SettingsPanel } from './components/settings/SettingsPanel';
@@ -38,9 +37,9 @@ import type { TelnetStateEvent, TerminalTab } from './types/terminal';
 const SIDEBAR_WIDTH_KEY = 'kordexa.sidebar.width';
 const SIDEBAR_COLLAPSED_KEY = 'kordexa.sidebar.collapsed';
 const NOTES_OPEN_KEY = 'kordexa.notesBar.open';
-const SIDEBAR_DEFAULT_WIDTH = 236;
-const SIDEBAR_MIN_WIDTH = 176;
-const SIDEBAR_MAX_WIDTH = 420;
+const SIDEBAR_DEFAULT_WIDTH = 256;
+const SIDEBAR_MIN_WIDTH = 192;
+const SIDEBAR_MAX_WIDTH = 460;
 
 function readNumber(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -94,7 +93,6 @@ export default function App() {
   const [terminalSize, setTerminalSize] = useState<{ cols: number; rows: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [temporaryDialogOpen, setTemporaryDialogOpen] = useState(false);
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [tacacsOpen, setTacacsOpen] = useState(false);
   const [tacacsEditId, setTacacsEditId] = useState<string | null>(null);
   const [tacacsButtons, setTacacsButtons] = useState<TacacsCredential[]>([]);
@@ -136,6 +134,13 @@ export default function App() {
     increaseFontSize,
     canDecrease,
     canIncrease,
+    uiScale,
+    setUiScale,
+    decreaseUiScale,
+    increaseUiScale,
+    resetUiScale,
+    canDecreaseUiScale,
+    canIncreaseUiScale,
   } = useTerminalSettings();
 
   useEffect(() => {
@@ -277,6 +282,8 @@ export default function App() {
       if (existing && (existing.status === 'connected' || existing.status === 'connecting')) {
         return;
       }
+      // Automatically request the mandatory Telnet confirmation as soon as
+      // the saved session opens.
       setPendingWarningTabId(session.id);
     },
     [openSessionTab],
@@ -381,6 +388,8 @@ export default function App() {
       const tab = openTemporaryTab(draft);
       temporaryDraftsRef.current.set(tab.id, draft);
       setTemporaryDialogOpen(false);
+      // Automatically request the mandatory Telnet confirmation for the new
+      // temporary tab.
       setPendingWarningTabId(tab.id);
     },
     [openTemporaryTab],
@@ -403,6 +412,7 @@ export default function App() {
           return;
         }
         event.preventDefault();
+        event.stopPropagation();
         const index = tabs.findIndex((tab) => tab.id === activeTabId);
         const delta = event.shiftKey ? -1 : 1;
         const nextIndex = (index + delta + tabs.length) % tabs.length;
@@ -413,23 +423,54 @@ export default function App() {
         return;
       }
 
+      if (
+        event.shiftKey &&
+        (key === '=' || key === '+' || event.code === 'Equal' || event.code === 'NumpadAdd')
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        increaseUiScale();
+        return;
+      }
+      if (
+        event.shiftKey &&
+        (key === '-' || key === '_' || event.code === 'Minus' || event.code === 'NumpadSubtract')
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        decreaseUiScale();
+        return;
+      }
+      if (
+        event.shiftKey &&
+        (key === '0' || key === ')' || event.code === 'Digit0' || event.code === 'Numpad0')
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        resetUiScale();
+        return;
+      }
       if (key === '=' || key === '+') {
         event.preventDefault();
+        event.stopPropagation();
         increaseFontSize();
         return;
       }
       if (key === '-') {
         event.preventDefault();
+        event.stopPropagation();
         decreaseFontSize();
         return;
       }
       if (key === '0') {
         event.preventDefault();
+        event.stopPropagation();
         setFontSize(DEFAULT_TERMINAL_FONT_SIZE);
         return;
       }
       if (key === 'c' && event.shiftKey) {
         event.preventDefault();
+        event.stopPropagation();
         if (activeTabId) {
           handleConnectTab(activeTabId);
         }
@@ -437,6 +478,7 @@ export default function App() {
       }
       if (key === 'd' && event.shiftKey) {
         event.preventDefault();
+        event.stopPropagation();
         if (activeTabId) {
           handleDisconnectTab(activeTabId);
         }
@@ -444,6 +486,7 @@ export default function App() {
       }
       if (key === 'f') {
         event.preventDefault();
+        event.stopPropagation();
         setFindOpen(true);
         return;
       }
@@ -452,45 +495,55 @@ export default function App() {
           return;
         }
         event.preventDefault();
+        event.stopPropagation();
         handleCloseTab(activeTabId);
         return;
       }
       if (key === 'b') {
         event.preventDefault();
+        event.stopPropagation();
         setSidebarCollapsed((collapsed) => !collapsed);
         return;
       }
       if (key === 'j') {
         event.preventDefault();
+        event.stopPropagation();
         setNotesOpen((open) => !open);
         return;
       }
       if (key === 'n') {
         event.preventDefault();
+        event.stopPropagation();
         requestNewSession();
         return;
       }
       if (key === ',') {
         event.preventDefault();
+        event.stopPropagation();
         setSettingsOpen(true);
         return;
       }
       if (key === 'o' && event.shiftKey) {
         event.preventDefault();
+        event.stopPropagation();
         setTemporaryDialogOpen(true);
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    // Capture phase keeps application shortcuts working while xterm has focus.
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [
     activeTabId,
     decreaseFontSize,
+    decreaseUiScale,
     handleCloseTab,
     handleConnectTab,
     handleDisconnectTab,
     increaseFontSize,
+    increaseUiScale,
     requestNewSession,
+    resetUiScale,
     selectTab,
     setFontSize,
     tabs,
@@ -665,7 +718,6 @@ export default function App() {
         onToggleNotes={() => setNotesOpen((open) => !open)}
         onNewSession={requestNewSession}
         onQuickConnect={() => setTemporaryDialogOpen(true)}
-        onImport={() => setImportDialogOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenTacacs={() => setTacacsOpen(true)}
         onOpenSync={() => setSyncOpen(true)}
@@ -691,6 +743,9 @@ export default function App() {
         onPreviousTab={() => selectAdjacentTab(-1)}
         onIncreaseFontSize={increaseFontSize}
         onDecreaseFontSize={decreaseFontSize}
+        onIncreaseUiScale={increaseUiScale}
+        onDecreaseUiScale={decreaseUiScale}
+        onResetUiScale={resetUiScale}
         onResetLayout={handleResetLayout}
       />
 
@@ -703,7 +758,6 @@ export default function App() {
               activeSessionId={activeTab?.sessionId ?? null}
               onOpenSession={handleOpenSession}
               onOpenTemporary={() => setTemporaryDialogOpen(true)}
-              onOpenImport={() => setImportDialogOpen(true)}
               newSessionRequest={newSessionRequest}
               onNewSessionHandled={handleNewSessionHandled}
             />
@@ -722,6 +776,7 @@ export default function App() {
         <TerminalWorkspace
           theme={theme}
           fontSize={fontSize}
+          uiScale={uiScale}
           version={version}
           tabs={tabs}
           activeTabId={activeTabId}
@@ -764,13 +819,6 @@ export default function App() {
         <TemporaryConnectionDialog
           onSubmit={handleTemporarySubmit}
           onClose={() => setTemporaryDialogOpen(false)}
-        />
-      ) : null}
-
-      {importDialogOpen ? (
-        <ImportDialog
-          onImported={() => sessionManager.reload()}
-          onClose={() => setImportDialogOpen(false)}
         />
       ) : null}
 
@@ -817,6 +865,13 @@ export default function App() {
           onIncreaseFontSize={increaseFontSize}
           canDecreaseFontSize={canDecrease}
           canIncreaseFontSize={canIncrease}
+          uiScale={uiScale}
+          onSetUiScale={setUiScale}
+          onDecreaseUiScale={decreaseUiScale}
+          onIncreaseUiScale={increaseUiScale}
+          onResetUiScale={resetUiScale}
+          canDecreaseUiScale={canDecreaseUiScale}
+          canIncreaseUiScale={canIncreaseUiScale}
           version={version}
           onClose={() => setSettingsOpen(false)}
         />

@@ -3,7 +3,6 @@ mod credentials;
 mod database;
 mod error;
 mod models;
-mod securecrt;
 mod services;
 mod state;
 mod sync;
@@ -21,7 +20,6 @@ use commands::{
     app_info::app_info,
     credentials::{delete_session_credential, set_session_credential},
     folders::{create_folder, delete_folder, list_folders, update_folder},
-    import::{commit_securecrt_import, preview_securecrt_import},
     sessions::{create_session, delete_session, list_sessions, move_session, update_session},
     settings::{get_app_settings, update_app_settings},
     sync::{
@@ -81,8 +79,6 @@ pub fn run() {
             telnet_send_input,
             telnet_resize,
             telnet_disconnect,
-            preview_securecrt_import,
-            commit_securecrt_import,
             list_tacacs,
             create_tacacs,
             update_tacacs,

@@ -83,7 +83,7 @@ export function TemporaryConnectionDialog({
             Cancel
           </button>
           <button type="submit" form="temporary-connection-form" className="button button--primary">
-            <BoltIcon size={13} />
+            <BoltIcon size={15} />
             Review and connect
           </button>
         </>
@@ -96,7 +96,7 @@ export function TemporaryConnectionDialog({
         noValidate
       >
         <p className="form-note">
-          <InfoIcon size={14} />
+          <InfoIcon size={16} />
           <span>
             This connection is temporary. It will not create or modify any SQLite session or
             folder, and its password stays in memory only and is discarded when the tab closes.
@@ -192,7 +192,7 @@ export function TemporaryConnectionDialog({
         ) : null}
 
         <p className="form-warning">
-          <WarningIcon size={14} />
+          <WarningIcon size={16} />
           <span>
             Telnet is unencrypted. You will see a security warning to confirm before the connection
             opens.

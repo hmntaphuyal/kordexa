@@ -37,7 +37,7 @@ export function TerminalToolbar({
           onClick={() => activeTab && onConnect(activeTab.id)}
           title={`Connect (${shortcut('Shift+C')})`}
         >
-          <PlugIcon size={13} />
+          <PlugIcon size={15} />
           Connect
         </button>
         <button
@@ -47,7 +47,7 @@ export function TerminalToolbar({
           onClick={() => activeTab && onDisconnect(activeTab.id)}
           title={`Disconnect (${shortcut('Shift+D')})`}
         >
-          <UnplugIcon size={13} />
+          <UnplugIcon size={15} />
           Disconnect
         </button>
         <span className="toolbar-separator" aria-hidden="true" />
@@ -59,7 +59,7 @@ export function TerminalToolbar({
           aria-label="Find in terminal"
           title={`Find in terminal (${shortcut('F')})`}
         >
-          <SearchIcon size={14} />
+          <SearchIcon size={16} />
         </button>
       </div>
 

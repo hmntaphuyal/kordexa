@@ -12,6 +12,8 @@ pub const MIN_TIMEOUT_SECONDS: i64 = 1;
 pub const MAX_TIMEOUT_SECONDS: i64 = 3600;
 pub const MIN_FONT_SIZE: i64 = 11;
 pub const MAX_FONT_SIZE: i64 = 20;
+pub const MIN_UI_SCALE: i64 = 75;
+pub const MAX_UI_SCALE: i64 = 175;
 
 pub struct ValidatedFolderInput {
     pub name: String,
@@ -240,9 +242,11 @@ pub fn validate_credential_secret(secret: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+type ValidatedSettingsPatch = (Option<String>, Option<u32>, Option<u32>);
+
 pub fn validate_settings_patch(
     patch: &AppSettingsPatch,
-) -> Result<(Option<String>, Option<u32>), AppError> {
+) -> Result<ValidatedSettingsPatch, AppError> {
     let theme = match &patch.theme {
         Some(value) if value == "dark" || value == "light" => Some(value.clone()),
         Some(_) => {
@@ -261,5 +265,14 @@ pub fn validate_settings_patch(
         }
         None => None,
     };
-    Ok((theme, font_size))
+    let ui_scale = match patch.ui_scale {
+        Some(value) if (MIN_UI_SCALE..=MAX_UI_SCALE).contains(&value) => Some(value as u32),
+        Some(_) => {
+            return Err(AppError::Validation(format!(
+                "Display scale must be between {MIN_UI_SCALE} and {MAX_UI_SCALE} percent."
+            )));
+        }
+        None => None,
+    };
+    Ok((theme, font_size, ui_scale))
 }

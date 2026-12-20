@@ -10,11 +10,6 @@ import type {
 } from '../types/session';
 import type { Theme } from '../types/theme';
 import type {
-  ImportOptions,
-  ImportPreview,
-  ImportReport,
-} from '../types/import';
-import type {
   CreateGroupResult,
   GroupInvitation,
   ImportDiffPreview,
@@ -36,11 +31,13 @@ const FALLBACK_APP_INFO: AppInfo = {
 export interface AppSettings {
   theme: Theme | null;
   terminalFontSize: number | null;
+  uiScale: number | null;
 }
 
 export interface AppSettingsPatch {
   theme?: Theme;
   terminalFontSize?: number;
+  uiScale?: number;
 }
 
 interface SessionPayload {
@@ -116,13 +113,13 @@ export async function getAppInfo(): Promise<AppInfo> {
 
 export async function getAppSettings(): Promise<AppSettings> {
   if (!isTauri()) {
-    return { theme: null, terminalFontSize: null };
+    return { theme: null, terminalFontSize: null, uiScale: null };
   }
   try {
     return await invoke<AppSettings>('get_app_settings');
   } catch (error) {
     console.warn('Unable to load application settings from SQLite.', getErrorMessage(error));
-    return { theme: null, terminalFontSize: null };
+    return { theme: null, terminalFontSize: null, uiScale: null };
   }
 }
 
@@ -243,19 +240,6 @@ export async function telnetResize(
 export async function telnetDisconnect(connectionId: string): Promise<void> {
   requireDesktopBackend();
   await invoke('telnet_disconnect', { connectionId });
-}
-
-export async function previewSecureCrtImport(xml: string): Promise<ImportPreview> {
-  requireDesktopBackend();
-  return invoke<ImportPreview>('preview_securecrt_import', { xml });
-}
-
-export async function commitSecureCrtImport(
-  xml: string,
-  options: ImportOptions,
-): Promise<ImportReport> {
-  requireDesktopBackend();
-  return invoke<ImportReport>('commit_securecrt_import', { xml, options });
 }
 
 // --- Per-TACACS Credential Manager ---

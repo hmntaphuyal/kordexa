@@ -19,6 +19,13 @@ pub fn get_settings(connection: &Connection) -> Result<AppSettings, AppError> {
             |row| row.get(0),
         )
         .optional()?;
+    let ui_scale: Option<String> = connection
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'ui_scale'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
 
     let terminal_font_size = match font_size {
         Some(value) => Some(value.parse::<u32>().map_err(|_| {
@@ -26,10 +33,17 @@ pub fn get_settings(connection: &Connection) -> Result<AppSettings, AppError> {
         })?),
         None => None,
     };
+    let ui_scale = match ui_scale {
+        Some(value) => Some(value.parse::<u32>().map_err(|_| {
+            AppError::Database("Stored display scale setting is invalid.".to_string())
+        })?),
+        None => None,
+    };
 
     Ok(AppSettings {
         theme,
         terminal_font_size,
+        ui_scale,
     })
 }
 
@@ -37,7 +51,7 @@ pub fn update_settings(
     connection: &mut Connection,
     patch: &AppSettingsPatch,
 ) -> Result<AppSettings, AppError> {
-    let (theme, font_size) = validate_settings_patch(patch)?;
+    let (theme, font_size, ui_scale) = validate_settings_patch(patch)?;
     let transaction = connection.transaction()?;
 
     let upsert = "INSERT INTO settings (key, value, updated_at)
@@ -51,6 +65,9 @@ pub fn update_settings(
     }
     if let Some(font_size) = font_size {
         transaction.execute(upsert, params!["terminal_font_size", font_size.to_string()])?;
+    }
+    if let Some(ui_scale) = ui_scale {
+        transaction.execute(upsert, params!["ui_scale", ui_scale.to_string()])?;
     }
 
     let settings = get_settings(&transaction)?;

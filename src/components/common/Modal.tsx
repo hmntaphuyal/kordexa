@@ -18,6 +18,7 @@ interface ModalProps {
  */
 export function Modal({ title, onClose, children, footer, size = 'sm' }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const openedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -41,9 +42,14 @@ export function Modal({ title, onClose, children, footer, size = 'sm' }: ModalPr
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
+        if (event.target !== event.currentTarget) {
+          return;
         }
+        // Ignore the trailing click of a double-click that opened this modal.
+        if (Date.now() - openedAtRef.current < 300) {
+          return;
+        }
+        onClose();
       }}
     >
       <div
@@ -61,7 +67,7 @@ export function Modal({ title, onClose, children, footer, size = 'sm' }: ModalPr
             onClick={onClose}
             aria-label="Close dialog"
           >
-            <XIcon size={14} />
+            <XIcon size={16} />
           </button>
         </div>
         <div className="modal__body">{children}</div>

@@ -154,7 +154,7 @@ export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearc
   return (
     <div className="terminal-find" role="search" aria-label="Find in terminal">
       <div className="terminal-find__field">
-        <SearchIcon size={13} className="terminal-find__icon" />
+        <SearchIcon size={15} className="terminal-find__icon" />
         <input
           ref={inputRef}
           type="text"
@@ -184,7 +184,7 @@ export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearc
           aria-label="Previous match (Shift+Enter)"
           title="Previous match (Shift+Enter)"
         >
-          <ArrowUpIcon size={13} />
+          <ArrowUpIcon size={15} />
         </button>
         <button
           type="button"
@@ -194,7 +194,7 @@ export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearc
           aria-label="Next match (Enter)"
           title="Next match (Enter)"
         >
-          <ArrowDownIcon size={13} />
+          <ArrowDownIcon size={15} />
         </button>
         <button
           type="button"
@@ -203,7 +203,7 @@ export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearc
           aria-label="Close find bar"
           title="Close (Escape)"
         >
-          <XIcon size={13} />
+          <XIcon size={15} />
         </button>
       </div>
     </div>

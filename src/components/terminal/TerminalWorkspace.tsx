@@ -20,6 +20,7 @@ import { TerminalView } from './TerminalView';
 interface TerminalWorkspaceProps {
   theme: Theme;
   fontSize: number;
+  uiScale: number;
   version: string;
   tabs: TerminalTab[];
   activeTabId: string | null;
@@ -74,6 +75,7 @@ function decodeBase64(data: string): Uint8Array {
 export function TerminalWorkspace({
   theme,
   fontSize,
+  uiScale,
   version,
   tabs,
   activeTabId,
@@ -131,6 +133,17 @@ export function TerminalWorkspace({
     const size = activeHandle.fit();
     onActiveSizeChangeRef.current(size ?? null);
   }, [activeHandle]);
+
+  // Webview zoom changes the CSS viewport; refit every mounted terminal so the
+  // remote PTY/Telnet window size stays in sync after a display-scale change.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      for (const handle of handlesRef.current.values()) {
+        handle.fit();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [uiScale]);
 
   const handleInput = useCallback((tabId: string, data: string) => {
     const tab = tabsRef.current.find((item) => item.id === tabId);

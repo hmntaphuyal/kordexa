@@ -61,7 +61,7 @@ export function StatusBar({ info, activeTab, terminalSize }: StatusBarProps) {
           title="Telnet is unencrypted. Credentials and terminal traffic are not protected."
           aria-label="Telnet is unencrypted"
         >
-          <WarningIcon size={12} />
+          <WarningIcon size={14} />
         </span>
         <span className="status-bar__divider" aria-hidden="true" />
         <span className="status-bar__item">v{version}</span>

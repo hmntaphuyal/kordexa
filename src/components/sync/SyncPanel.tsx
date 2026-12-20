@@ -253,7 +253,7 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
     >
       <div className="form-grid">
         <p className="form-note">
-          <InfoIcon size={14} />
+          <InfoIcon size={16} />
           <span>
             Serverless-first peer-to-peer sync with manual publishing by default. Personal sessions
             are never overwritten or deleted. No plaintext passwords are ever exported.
@@ -262,12 +262,12 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
 
         {error ? (
           <p className="form-error" role="alert">
-            <WarningIcon size={13} /> {error}
+            <WarningIcon size={15} /> {error}
           </p>
         ) : null}
         {notice ? (
           <p className="form-note" role="status">
-            <InfoIcon size={13} /> {notice}
+            <InfoIcon size={15} /> {notice}
           </p>
         ) : null}
 
@@ -426,7 +426,7 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                       }).catch((e) => setError(getErrorMessage(e)))
                     }
                   >
-                    <RefreshIcon size={13} /> Rotate Key
+                    <RefreshIcon size={15} /> Rotate Key
                   </button>
                   <button
                     type="button"
@@ -435,7 +435,7 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                       void syncDeleteGroup(activeGroup.id).then(loadGroups).catch((e) => setError(getErrorMessage(e)))
                     }
                   >
-                    <TrashIcon size={13} /> Delete Group
+                    <TrashIcon size={15} /> Delete Group
                   </button>
                 </div>
               </div>
