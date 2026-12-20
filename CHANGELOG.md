@@ -3,93 +3,91 @@
 All notable changes to Kordexa are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
-uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for releases once versioned.
+uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-20
 
-### Added — Milestone 3: SQLite Session Persistence
+First public pre-1.0 release, consolidating Milestones 1–12.
 
-- SQLite database created in the OS application-data directory (`kordexa.db`) with WAL mode,
-  foreign keys, busy timeout and a transactional, versioned migration runner backed by
-  `schema_migrations`.
-- Schema for `folders`, `sessions` and `settings`, including constraints, foreign keys
-  (`ON DELETE RESTRICT`), case-insensitive unique session names and folder/session indexes.
-- Typed Tauri commands and Rust service layer for session CRUD, duplicate naming inputs, folder
-  CRUD, nested folder cycle prevention, moving sessions, folder deletion promotion, and app
-  settings get/update. Input validation returns typed `{ code, message }` errors.
-- Folder deletion policy: direct child folders and sessions are promoted to the deleted folder's
-  parent (or root) inside one transaction; descendants keep their own relationships. No silent
-  data loss.
+### Added — Milestones 1–3: Foundation, Main UI and Persistence
+
+- Tauri 2 desktop application with a Rust backend (`kordexa_lib`), React + TypeScript (strict) +
+  Vite frontend and xterm.js terminal surface (Fit, Search and Unicode 11 addons).
+- Application shell with compact menu/toolbar, collapsible Session Manager, multi-tab workspace,
+  status bar, settings drawer, context menus and modal dialogs.
+- SQLite persistence in the OS application-data directory (`kordexa.db`) with WAL mode, foreign
+  keys, busy timeout, transactional versioned migrations and `schema_migrations` tracking.
+- Session/folder CRUD, nested folders, cycle prevention, move/duplicate semantics and safe folder
+  deletion by promoting child folders/sessions in a transaction.
+- Typed Tauri commands with Rust validation and `{ code, message }` errors; parameterised SQL only.
 - OS credential manager integration via `keyring` (Secret Service, Windows Credential Manager,
-  macOS Keychain). SQLite stores only a credential reference; password changes rotate the
-  reference and clean up the old entry; deleting a session removes its credential. Missing
-  credential-store availability is reported as an error with no plaintext fallback.
-- Rust test suite covering migrations (fresh, idempotent, upgrade, rollback, newer schema),
-  session/folder CRUD, nested folders, move and invalid references, folder promotion, transaction
-  rollback, settings validation, restart persistence, credential lifecycle/cleanup/failure,
-  secret redaction and no-secret-at-rest checks.
-- Frontend session manager now calls the real backend with loading, error/retry, busy and
-  success states while updating only affected records; add/edit session dialogs support username,
-  optional password storage/removal, terminal type and timeout fields. Session list search/filter,
-  context menus and dialogs remain available.
-- Theme and terminal font-size preferences persist to SQLite through typed settings commands,
-  retaining a localStorage fallback for browser-only preview.
-- Saved-session tabs now open from the Session Manager and show a real local “Not connected”
-  session screen; tab metadata follows session edits and closes when sessions are deleted.
+  macOS Keychain). SQLite stores only opaque references; unavailable storage returns an error with
+  no plaintext fallback. Rotation and deletion clean up credentials.
+- Dark/light/system themes, terminal font size (11–20px), persisted settings and brand icons
+  generated from the original Kordexa SVG source.
+- Rust test suite covering migrations, CRUD, validation, rollback, persistence, credential
+  lifecycle/failure, secret redaction and absence of secrets in SQLite files.
 
-### Changed
+### Added — Milestones 4–5: Telnet and Temporary Connections
 
-- Replaced the in-memory session manager and sample session data with SQLite-backed persistence.
-- Replaced preview terminal tabs and fake terminal output with honest saved-session tabs that do
-  not claim a connection.
-- Updated header, empty workspace state, tab bar and context menus to create/open saved sessions.
-- Updated README, architecture, roadmap, development and dependency documentation for Milestone 3.
+- Asynchronous Tokio Telnet engine with IAC negotiation, ECHO/SGA/NAWS/terminal-type handling,
+  configurable timeout, clean disconnect, resize and remote-close handling.
+- Multiple independent terminal tabs, direct connect/reconnect and a persistent non-blocking
+  unencrypted-Telnet warning in the status bar and terminal notice.
+- Quick Connect temporary Telnet sessions with in-memory-only credentials, `TEMP` tab badge and no
+  SQLite persistence; credentials are discarded when the tab closes.
 
-### Removed
+### Added — Milestones 7–9: Linux Identity, Global Sync and TACACS
 
-- In-memory sample folders/sessions, placeholder preview content, connection-preview labels and
-  preview-only styling/copy.
+- Full Tauri icon set, hicolor icon installer, desktop entry with `StartupWMClass=kordexa` and
+  Linux `.deb` packaging assets.
+- Global Configuration Sync local/offline workflows: groups, join requests, role-based permissions,
+  member management, explicit version publishing with integrity/signature validation, full and
+  incremental JSON package export, preview/apply import, version restore, tombstones, peer records
+  and audit log. Sync signing secrets live in the OS keyring and personal records are untouched.
+- TACACS credential manager with login autofill, Send String buttons and per-entry `Sync` toggle
+  (default on) enforced in backend sync/export paths.
+- Right-click TACACS button-bar context menu (**Add TACACS** / **Import TACACS**) and Rust-parsed,
+  transactional button-bar text import with drag-and-drop/paste, secret-free previews, duplicate
+  skip reporting and keyring-only send strings.
+- Tested TCP JSON-line peer transport core (remains plaintext TCP with symmetric HMAC-SHA256
+  signing and is not exposed as an automatic end-user sync workflow).
 
-### Added — Milestone 2: Main UI
+### Changed — Milestones 10–11: Desktop Polish and Connection Flow
 
-- Compact application shell with header actions (sidebar toggle, new session, theme toggle,
-  settings), collapsible Session Manager, multi-tab terminal workspace and detailed status bar
-  (connection state, active session, protocol notice, Telnet warning, theme, version).
-- Session Manager sidebar with filter input, expandable nested folders, session status
-  indicators, session/folder context menus, add/edit/duplicate/delete actions with validation
-  and confirmations.
-- Independent xterm.js terminal instances per tab (Fit, Search, Unicode 11 addons), hidden-pane
-  persistence, active-tab highlighting, empty workspace state and responsive refitting.
-- Universal active-terminal search input (`Search terminal output...`) for arbitrary text with
-  case-insensitive highlighting, result count, next/previous navigation (buttons, Enter,
-  Shift+Enter), clear (button/Escape) and empty-result handling.
-- Settings panel with dark/light theme selection and persisted terminal font-size control
-  (11–20px).
-- Theme tokens for overlays, inputs, menus, search highlights and light/dark palettes;
-  portal-based context menus and modal dialogs.
+- Relocated **About** to the status bar info button and simplified the workspace/status layout.
+- Saved sessions and Quick Connect submissions now connect automatically; removed the blocking
+  Telnet confirmation dialog in favour of the persistent warning.
+- Added direct toolbar **Reconnect**, enabled alongside **Connect** when applicable.
+- Added whole-interface display scale (75–175%), keyboard shortcuts, theme overrides, improved
+  focus/accessibility and consolidated CSS-variable theming.
+- Replaced sample/preview session data with real SQLite-backed sessions and removed fake output.
 
-### Added
+### Added — Milestone 12: Release Readiness
 
-- Repository documentation, community and security policies.
-- CI workflow for frontend and Rust checks.
+- Apache License 2.0, `THIRD_PARTY_NOTICES.md`, dependency licence review, security review,
+  performance notes and expanded build/packaging/release/user documentation.
+- `oxlint` frontend linting with a warning-free `npm run lint` script; version consistency checker
+  across npm/Cargo/Tauri manifests and release tags.
+- Build, verification, artifact staging and SHA-256 checksum scripts; `.gitignore` excludes build
+  output, artifacts, databases and logs.
+- GitHub Actions CI (Linux and Windows Rust jobs, frontend checks, metadata versions) and reusable
+  Linux `.deb` / Windows NSIS build workflows.
+- Tagged GitHub Release workflow with version verification, native Linux/Windows builds, release
+  notes, checksums and published `.deb`/`.exe` assets (RPM intentionally excluded).
+- Linux `.deb` includes desktop entry, hicolor icons, `/usr/bin/kordexa`, Apache-2.0 copyright and
+  third-party notices. Windows NSIS installer configured for per-user install, WebView2
+  bootstrapper, LZMA compression and Start Menu folder.
 
-## [0.1.0] - 2026-12-19
+### Known limitations in 0.1.0
 
-### Added — Milestone 1: Foundation
+- Telnet is unencrypted by protocol; SSH and serial protocols are not implemented.
+- Global Sync automatic cross-device networking, TLS 1.3, Ed25519 signatures and VPN integration
+  are future work; the TCP transport core is plaintext and not exposed as finished UI.
+- Backend-captured terminal history and cross-session search are planned.
+- RPM packaging is documentation-only; no RPM is built or published.
+- Builds are unsigned; Windows/macOS release signing and automatic updates are not configured.
+- Linux `.deb` was built and smoke-tested locally; the Windows installer was cross-built and
+  structurally inspected locally but is not installed or runtime-tested on Windows.
 
-- Tauri 2 desktop application scaffold with Rust backend (`kordexa_lib`) and React + TypeScript
-  (strict) + Vite frontend.
-- Official Kordexa branding assets moved to `public/assets/branding/` without visual changes;
-  Tauri application icons generated from `kordexa-icon.svg` for Linux, Windows and macOS.
-- Dark and light themes using semantic CSS variables, with persisted selection and automatic
-  dark-background/light-background logo selection.
-- xterm.js terminal surface with Fit and Unicode 11 addons, theme-aware ANSI palette and
-  cleanup on unmount.
-- Branded application shell: header, empty Session Manager sidebar, Welcome tab, status bar with
-  Telnet unencrypted notice.
-- Least-privilege Tauri capability configuration (only `core:window:allow-set-theme`), strict CSP
-  and typed `app_info` command.
-- Initial Rust unit test and architecture/development/roadmap documentation.
-
-[Unreleased]: https://github.com/hmntaphuyal/kordexa/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/hmntaphuyal/kordexa/releases/tag/v0.1.0

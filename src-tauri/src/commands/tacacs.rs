@@ -4,6 +4,9 @@ use tauri::State;
 
 use crate::error::AppError;
 use crate::state::AppState;
+use crate::tacacs::button_file::{
+    import_tacacs_credentials, parse_tacacs_button_file, TacacsImportPreview, TacacsImportResult,
+};
 use crate::tacacs::send_string::{parse_send_string, SendStringStep};
 use crate::tacacs::{
     create_tacacs_credential, delete_tacacs_credential, list_tacacs_credentials,
@@ -45,7 +48,32 @@ pub fn delete_tacacs(state: State<'_, AppState>, id: String) -> Result<(), AppEr
         .with_db_and_credentials(|conn, creds| delete_tacacs_credential(conn, creds, &id))
 }
 
-/// Executes a SecureCRT-style TACACS Send String button on the active Telnet
+/// Parses a TACACS/button-bar text file and returns non-secret metadata for
+/// preview. Send strings are deliberately omitted from the preview.
+#[tauri::command]
+pub fn preview_tacacs_import(
+    content: String,
+    default_button_bar: Option<String>,
+) -> Result<TacacsImportPreview, AppError> {
+    let parsed = parse_tacacs_button_file(&content, default_button_bar.as_deref())?;
+    Ok(TacacsImportPreview::from_parsed(&parsed))
+}
+
+/// Imports TACACS Send String buttons from a button-bar text file. Send strings
+/// are stored in the OS keyring; labels, bars and colors are stored in SQLite.
+#[tauri::command]
+pub fn import_tacacs(
+    state: State<'_, AppState>,
+    content: String,
+    default_button_bar: Option<String>,
+) -> Result<TacacsImportResult, AppError> {
+    let parsed = parse_tacacs_button_file(&content, default_button_bar.as_deref())?;
+    state
+        .service
+        .with_db_and_credentials(|conn, creds| import_tacacs_credentials(conn, creds, &parsed))
+}
+
+/// Executes a TACACS Send String button on the active Telnet
 /// connection (supports `\r`, `\n`, `\t`, `\b`, `\e`, `\p`, `\\`, `\v`).
 /// Works even when `sync_enabled = false`. Secrets never leave Rust or enter logs.
 #[tauri::command]

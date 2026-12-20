@@ -1,4 +1,4 @@
-//! SecureCRT-compatible Send String parser for OLT/CLI TACACS buttons.
+//! Kordexa Send String parser for OLT/CLI TACACS buttons.
 //!
 //! Supported escapes:
 //! - `\r` — carriage return (CR)
@@ -83,20 +83,19 @@ mod tests {
 
     #[test]
     fn parses_olt_send_string_escapes_and_pauses() {
-        let steps = parse_send_string(r"enable\nP@ssword\n", None);
+        let steps = parse_send_string(r"enable\n<secret>\n", None);
         assert_eq!(
             steps,
-            vec![SendStringStep::Text("enable\nP@ssword\n".to_string())]
+            vec![SendStringStep::Text("enable\n<secret>\n".to_string())]
         );
 
-        let with_pause =
-            parse_send_string(r"kordexabyhp\n\pkordexaP@aasowrd\v\\x\t\b\e", Some("CLIP"));
+        let with_pause = parse_send_string(r"user\n\ppassword\v\\x\t\b\e", Some("CLIP"));
         assert_eq!(
             with_pause,
             vec![
-                SendStringStep::Text("kordexabyhp\n".to_string()),
+                SendStringStep::Text("user\n".to_string()),
                 SendStringStep::PauseOneSecond,
-                SendStringStep::Text("kordexaP@aasowrdCLIP\\x\t\x08\x1b".to_string()),
+                SendStringStep::Text("passwordCLIP\\x\t\x08\x1b".to_string()),
             ]
         );
     }

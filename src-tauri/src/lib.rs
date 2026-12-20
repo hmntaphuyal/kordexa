@@ -30,8 +30,8 @@ use commands::{
         sync_transfer_ownership, sync_update_member,
     },
     tacacs::{
-        autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button, list_tacacs,
-        update_tacacs,
+        autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button, import_tacacs,
+        list_tacacs, preview_tacacs_import, update_tacacs,
     },
     telnet::{telnet_connect, telnet_disconnect, telnet_resize, telnet_send_input},
 };
@@ -83,6 +83,8 @@ pub fn run() {
             create_tacacs,
             update_tacacs,
             delete_tacacs,
+            preview_tacacs_import,
+            import_tacacs,
             execute_tacacs_button,
             autofill_tacacs_login,
             sync_list_groups,

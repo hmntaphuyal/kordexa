@@ -146,7 +146,7 @@ export function TerminalView({
       callbacksRef.current.onResize(tabInfo.id, cols, rows);
     });
 
-    // Auto-copy selected text to clipboard (PuTTY / SecureCRT style).
+    // Auto-copy selected text to clipboard for quick terminal workflows.
     let lastCopied = '';
     const selectionDisposable = terminal.onSelectionChange(() => {
       const selected = terminal.getSelection();
@@ -286,7 +286,7 @@ export function TerminalView({
     if (tab.supported && (tab.status === 'disconnected' || tab.status === 'error')) {
       terminal.write('\u001b[2mPress Enter to reconnect...\u001b[0m\r\n');
     }
-  }, [tab.status, tab.statusMessage]);
+  }, [tab.status, tab.statusMessage, tab.supported]);
 
   useEffect(() => {
     connectedRef.current = tab.status === 'connected';

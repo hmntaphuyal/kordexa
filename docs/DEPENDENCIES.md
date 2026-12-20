@@ -1,9 +1,9 @@
 # Dependencies and Licences
 
 Kordexa is licensed under Apache-2.0. Third-party dependencies remain under their own licences.
-This table lists the direct dependencies and major runtime components. Lockfiles
-(`package-lock.json`, `src-tauri/Cargo.lock`) are the source of truth for exact resolved versions
-and transitive dependencies.
+Exact resolved versions are recorded in `package-lock.json` and `src-tauri/Cargo.lock`. For the
+full review process and findings see [DEPENDENCY_LICENSE_REVIEW.md](DEPENDENCY_LICENSE_REVIEW.md)
+and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Frontend / build tooling (npm)
 
@@ -19,6 +19,7 @@ and transitive dependencies.
 | `@vitejs/plugin-react` | React support for Vite | MIT |
 | `typescript` | Type checking | Apache-2.0 |
 | `@tauri-apps/cli` | Tauri build/dev CLI (dev dependency) | MIT OR Apache-2.0 |
+| `oxlint` | Frontend linter (dev dependency) | MIT |
 | `@types/react`, `@types/react-dom`, `@types/node` | TypeScript type definitions (dev) | MIT |
 
 ## Backend (Rust crates)
@@ -26,7 +27,7 @@ and transitive dependencies.
 | Crate | Purpose | Licence |
 | --- | --- | --- |
 | `tauri` | Desktop application framework | MIT OR Apache-2.0 |
-| `tauri-build` | Tauri build script helpers | MIT OR Apache-2.0 |
+| `tauri-build` | Tauri build script helpers (build dependency) | MIT OR Apache-2.0 |
 | `serde` | Serialization for typed commands | MIT OR Apache-2.0 |
 | `rusqlite` (`bundled`) | SQLite persistence via bundled SQLite | MIT |
 | `keyring` | OS credential manager integration (Secret Service, Credential Manager, Keychain) | MIT OR Apache-2.0 |
@@ -34,16 +35,18 @@ and transitive dependencies.
 | `uuid` (`v4`) | Session/folder IDs and credential references | Apache-2.0 OR MIT |
 | `tokio` | Async runtime, TCP sockets and timers for Telnet | MIT |
 | `futures-util` | Select/stream combinators used by Telnet tasks | MIT OR Apache-2.0 |
-| `base64` | Encoding Telnet output events over IPC | MIT OR Apache-2.0 |
-| `getrandom`, `hex`, `hkdf`, `hmac`, `sha2` | Sync cryptography primitives | MIT OR Apache-2.0 |
+| `base64` | Encoding terminal output events over IPC | MIT OR Apache-2.0 |
+| `getrandom`, `hex`, `hkdf`, `hmac`, `sha2` | Sync/credential cryptography primitives | MIT OR Apache-2.0 |
 | `tempfile` (dev only) | Temporary database files in Rust tests | MIT OR Apache-2.0 |
 
 Major runtime libraries linked through Tauri on Linux include GTK 3 (LGPL-2.1+), WebKitGTK
 (LGPL-2.1+ / BSD-style), libsoup 3 (LGPL-2.1+), and JavaScriptCoreGTK (LGPL-2.1+ / BSD-style).
-They are dynamically linked system libraries and are not redistributed in the source repository.
+They are dynamically linked system libraries supplied by the Linux distribution and are not
+redistributed in the source repository or `.deb`. Windows builds use the system WebView2 runtime
+and Windows APIs.
 
 ## Branding assets
 
 `public/assets/branding/kordexa-dark-bg.svg`, `kordexa-light-bg.svg` and `kordexa-icon.svg` are
-original Kordexa project assets supplied for the product and covered by the project's Apache-2.0
-licence. Generated application icons in `src-tauri/icons/` are derived from `kordexa-icon.svg`.
+original Kordexa project assets covered by the project's Apache-2.0 licence. Generated application
+icons in `src-tauri/icons/` are derived from `kordexa-icon.svg`.

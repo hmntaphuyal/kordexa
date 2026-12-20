@@ -286,6 +286,32 @@ body.is-resizing-col * {
   color: var(--color-warning);
 }
 
+.status-bar__about {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition:
+    color var(--motion-fast) linear,
+    background-color var(--motion-fast) linear;
+}
+
+.status-bar__about:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+}
+
+.status-bar__about:active {
+  background: var(--color-bg-active);
+}
+
 .status-bar__divider {
   flex: none;
   width: 1px;

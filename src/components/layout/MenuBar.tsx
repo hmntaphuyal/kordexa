@@ -41,6 +41,7 @@ interface MenuBarProps {
   onQuickConnect: () => void;
   onOpenSettings: () => void;
   onOpenTacacs: () => void;
+  onImportTacacs: () => void;
   onOpenSync: () => void;
   onOpenAbout: () => void;
   onToggleTheme: () => void;
@@ -71,6 +72,7 @@ export function MenuBar({
   onQuickConnect,
   onOpenSettings,
   onOpenTacacs,
+  onImportTacacs,
   onOpenSync,
   onOpenAbout,
   onToggleTheme,
@@ -239,6 +241,7 @@ export function MenuBar({
       label: 'Tools',
       items: [
         { label: 'TACACS Button Manager…', onSelect: onOpenTacacs },
+        { label: 'Import TACACS…', onSelect: onImportTacacs },
         { label: 'Global Configuration Sync…', onSelect: onOpenSync },
       ],
     },

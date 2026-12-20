@@ -1,15 +1,16 @@
 import { connectionStatusLabel, formatProtocol } from '../../services/sessionFormat';
 import type { AppInfo } from '../../types/app';
 import type { TerminalTab } from '../../types/terminal';
-import { WarningIcon } from '../common/icons';
+import { InfoIcon, WarningIcon } from '../common/icons';
 
 interface StatusBarProps {
   info: AppInfo | null;
   activeTab: TerminalTab | null;
   terminalSize: { cols: number; rows: number } | null;
+  onOpenAbout: () => void;
 }
 
-export function StatusBar({ info, activeTab, terminalSize }: StatusBarProps) {
+export function StatusBar({ info, activeTab, terminalSize, onOpenAbout }: StatusBarProps) {
   const version = info?.version ?? '0.1.0';
   const sessionLabel = activeTab
     ? `${activeTab.title} · ${activeTab.host}:${activeTab.port}`
@@ -63,6 +64,16 @@ export function StatusBar({ info, activeTab, terminalSize }: StatusBarProps) {
         >
           <WarningIcon size={14} />
         </span>
+        <span className="status-bar__divider" aria-hidden="true" />
+        <button
+          type="button"
+          className="status-bar__about"
+          onClick={onOpenAbout}
+          aria-label="About Kordexa"
+          title="About Kordexa & Developer"
+        >
+          <InfoIcon size={14} />
+        </button>
         <span className="status-bar__divider" aria-hidden="true" />
         <span className="status-bar__item">v{version}</span>
       </div>

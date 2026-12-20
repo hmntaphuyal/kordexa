@@ -10,7 +10,7 @@ import { TemporaryConnectionDialog } from './components/session-manager/Temporar
 import { SettingsPanel } from './components/settings/SettingsPanel';
 import { SyncPanel } from './components/sync/SyncPanel';
 import { TacacsDialog } from './components/sync/TacacsDialog';
-import { TelnetWarningDialog } from './components/terminal/TelnetWarningDialog';
+import { TacacsImportDialog } from './components/sync/TacacsImportDialog';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import { useSessionManager } from './hooks/useSessionManager';
 import {
@@ -32,7 +32,7 @@ import {
 import type { AppInfo } from './types/app';
 import type { SavedSession, TemporaryConnectionDraft } from './types/session';
 import type { TacacsCredential } from './types/sync';
-import type { TelnetStateEvent, TerminalTab } from './types/terminal';
+import type { TelnetStateEvent } from './types/terminal';
 
 const SIDEBAR_WIDTH_KEY = 'kordexa.sidebar.width';
 const SIDEBAR_COLLAPSED_KEY = 'kordexa.sidebar.collapsed';
@@ -94,6 +94,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [temporaryDialogOpen, setTemporaryDialogOpen] = useState(false);
   const [tacacsOpen, setTacacsOpen] = useState(false);
+  const [tacacsImportOpen, setTacacsImportOpen] = useState(false);
   const [tacacsEditId, setTacacsEditId] = useState<string | null>(null);
   const [tacacsButtons, setTacacsButtons] = useState<TacacsCredential[]>([]);
   const [tacacsFeedback, setTacacsFeedback] = useState<{ text: string; isError: boolean } | null>(
@@ -102,7 +103,6 @@ export default function App() {
   const feedbackTimerRef = useRef<number | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
-  const [pendingWarningTabId, setPendingWarningTabId] = useState<string | null>(null);
   const [newSessionRequest, setNewSessionRequest] = useState(0);
 
   /**
@@ -267,8 +267,9 @@ export default function App() {
   );
 
   /**
-   * Opens a saved session tab. Telnet always requires explicit confirmation
-   * before any network connection is started.
+   * Opens a saved session tab and connects immediately. The permanent status
+   * bar warning and terminal notice keep the unencrypted Telnet risk visible
+   * without blocking the connection behind a confirmation dialog.
    */
   const handleOpenSession = useCallback(
     (session: SavedSession) => {
@@ -282,58 +283,55 @@ export default function App() {
       if (existing && (existing.status === 'connected' || existing.status === 'connecting')) {
         return;
       }
-      // Automatically request the mandatory Telnet confirmation as soon as
-      // the saved session opens.
-      setPendingWarningTabId(session.id);
+      const tabId = existing?.id ?? session.id;
+      startConnection(
+        tabId,
+        { kind: 'session', sessionId: session.id },
+        session.host,
+        session.port,
+      );
     },
-    [openSessionTab],
+    [openSessionTab, startConnection],
   );
 
   /**
-   * Requests a connection for the given tab. Always routes through the
-   * unencrypted-Telnet confirmation dialog first.
+   * Connects or reconnects the given tab immediately without another dialog.
+   * The status bar, terminal screen and toolbar show the unencrypted-Telnet
+   * warning and current connection state.
    */
-  const handleConnectTab = useCallback((tabId: string) => {
-    const tab = tabsRef.current.find((item) => item.id === tabId);
-    if (!tab || !tab.supported) {
-      return;
-    }
-    if (tab.status === 'connected' || tab.status === 'connecting') {
-      return;
-    }
-    setPendingWarningTabId(tabId);
-  }, []);
-
-  const handleConfirmConnect = useCallback(() => {
-    const tabId = pendingWarningTabId;
-    setPendingWarningTabId(null);
-    if (!tabId) {
-      return;
-    }
-    const tab = tabsRef.current.find((item) => item.id === tabId);
-    if (!tab || !tab.supported) {
-      return;
-    }
-    if (tab.kind === 'temporary') {
-      const draft = temporaryDraftsRef.current.get(tab.id);
-      if (!draft) {
-        updateTab(tab.id, (current) => ({
-          ...current,
-          status: 'error',
-          statusMessage: 'Temporary connection details are no longer available.',
-        }));
+  const handleConnectTab = useCallback(
+    (tabId: string) => {
+      const tab = tabsRef.current.find((item) => item.id === tabId);
+      if (!tab || !tab.supported) {
         return;
       }
-      startConnection(tab.id, { kind: 'temporary', draft }, draft.host, draft.port);
-    } else if (tab.sessionId) {
-      startConnection(
-        tab.id,
-        { kind: 'session', sessionId: tab.sessionId },
-        tab.host,
-        tab.port,
-      );
-    }
-  }, [pendingWarningTabId, startConnection, updateTab]);
+      if (tab.status === 'connected' || tab.status === 'connecting') {
+        return;
+      }
+      if (tab.kind === 'temporary') {
+        const draft = temporaryDraftsRef.current.get(tab.id);
+        if (!draft) {
+          updateTab(tab.id, (current) => ({
+            ...current,
+            status: 'error',
+            statusMessage: 'Temporary connection details are no longer available.',
+          }));
+          return;
+        }
+        startConnection(tab.id, { kind: 'temporary', draft }, draft.host, draft.port);
+        return;
+      }
+      if (tab.sessionId) {
+        startConnection(
+          tab.id,
+          { kind: 'session', sessionId: tab.sessionId },
+          tab.host,
+          tab.port,
+        );
+      }
+    },
+    [startConnection, updateTab],
+  );
 
   const handleDisconnectTab = useCallback((tabId: string) => {
     const tab = tabsRef.current.find((item) => item.id === tabId);
@@ -350,12 +348,9 @@ export default function App() {
         void telnetDisconnect(tab.connectionId).catch(() => undefined);
       }
       temporaryDraftsRef.current.delete(tabId);
-      if (pendingWarningTabId === tabId) {
-        setPendingWarningTabId(null);
-      }
       closeTab(tabId);
     },
-    [closeTab, pendingWarningTabId],
+    [closeTab],
   );
 
   const handleConnectionState = useCallback(
@@ -388,11 +383,9 @@ export default function App() {
       const tab = openTemporaryTab(draft);
       temporaryDraftsRef.current.set(tab.id, draft);
       setTemporaryDialogOpen(false);
-      // Automatically request the mandatory Telnet confirmation for the new
-      // temporary tab.
-      setPendingWarningTabId(tab.id);
+      startConnection(tab.id, { kind: 'temporary', draft }, draft.host, draft.port);
     },
-    [openTemporaryTab],
+    [openTemporaryTab, startConnection],
   );
 
   /*
@@ -614,18 +607,6 @@ export default function App() {
     [sidebarWidth],
   );
 
-  const pendingWarningTab: TerminalTab | null = pendingWarningTabId
-    ? tabs.find((tab) => tab.id === pendingWarningTabId) ?? null
-    : null;
-  const pendingWarningSession =
-    pendingWarningTab?.kind === 'session' && pendingWarningTab.sessionId
-      ? sessionManager.sessions.find((s) => s.id === pendingWarningTab.sessionId) ?? null
-      : null;
-  const pendingTemporaryDraft =
-    pendingWarningTab?.kind === 'temporary'
-      ? temporaryDraftsRef.current.get(pendingWarningTab.id) ?? null
-      : null;
-
   const loadTacacsButtons = useCallback(async () => {
     try {
       const items = await listTacacs();
@@ -720,6 +701,7 @@ export default function App() {
         onQuickConnect={() => setTemporaryDialogOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenTacacs={() => setTacacsOpen(true)}
+        onImportTacacs={() => setTacacsImportOpen(true)}
         onOpenSync={() => setSyncOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
         onToggleTheme={toggleTheme}
@@ -805,30 +787,25 @@ export default function App() {
           setTacacsEditId(null);
           setTacacsOpen(true);
         }}
+        onImportButtons={() => setTacacsImportOpen(true)}
         onEditButton={(btn) => {
           setTacacsEditId(btn.id);
           setTacacsOpen(true);
         }}
         onSendCommandText={handleSendNoteText}
-        onOpenAbout={() => setAboutOpen(true)}
       />
 
-      <StatusBar info={appInfo} activeTab={activeTab} terminalSize={terminalSize} />
+      <StatusBar
+        info={appInfo}
+        activeTab={activeTab}
+        terminalSize={terminalSize}
+        onOpenAbout={() => setAboutOpen(true)}
+      />
 
       {temporaryDialogOpen ? (
         <TemporaryConnectionDialog
           onSubmit={handleTemporarySubmit}
           onClose={() => setTemporaryDialogOpen(false)}
-        />
-      ) : null}
-
-      {pendingWarningTab ? (
-        <TelnetWarningDialog
-          tab={pendingWarningTab}
-          hasSavedCredential={Boolean(pendingWarningSession?.hasCredential)}
-          hasTemporaryPassword={Boolean(pendingTemporaryDraft?.password)}
-          onConfirm={handleConfirmConnect}
-          onCancel={() => setPendingWarningTabId(null)}
         />
       ) : null}
 
@@ -841,6 +818,16 @@ export default function App() {
             setTacacsOpen(false);
             setTacacsEditId(null);
           }}
+        />
+      ) : null}
+
+      {tacacsImportOpen ? (
+        <TacacsImportDialog
+          onImported={async () => {
+            await loadTacacsButtons();
+            showTacacsFeedback('TACACS buttons imported');
+          }}
+          onClose={() => setTacacsImportOpen(false)}
         />
       ) : null}
 

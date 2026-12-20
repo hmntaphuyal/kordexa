@@ -1,0 +1,107 @@
+# Building Kordexa
+
+Kordexa is a Tauri 2 desktop application with a Vite/React/TypeScript frontend and a Rust
+backend. Builds are reproducible from the committed `package-lock.json` and
+`src-tauri/Cargo.lock`.
+
+## Supported build hosts (v0.1.0)
+
+| Host | Release output | Status |
+| --- | --- | --- |
+| Ubuntu/Debian x64 | `Kordexa_0.1.0_amd64.deb` | Supported, built and smoke-tested locally in this repository checkout |
+| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for the native Windows GitHub Actions runner; locally cross-built at `artifacts/Kordexa-Setup-x64.exe` for packaging verification only (not Windows-tested) |
+| macOS | Source only | Not packaged or tested for v0.1.0 |
+
+## Prerequisites
+
+- **Node.js 20 or newer** and npm 10+ (CI uses Node 22)
+- **Rust 1.89 or newer** via rustup (`src-tauri/Cargo.toml` declares `rust-version = "1.89"`)
+- **Tauri 2 system dependencies** for the chosen platform
+
+Platform setup and packaging details:
+
+- [Linux build and packaging](LINUX_BUILD.md)
+- [Windows build and NSIS installer](WINDOWS_BUILD.md)
+- [Development guide](DEVELOPMENT.md)
+
+## Quick source build
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+
+# Linux x64 .deb
+npm run tauri build -- --bundles deb
+
+# Windows x64 NSIS installer (run on Windows)
+npm run tauri build -- --bundles nsis
+```
+
+`npm run tauri build` invokes `npm run build` itself through `beforeBuildCommand`; the explicit
+frontend build above is useful when validating the frontend independently.
+
+## Build and verification scripts
+
+| Command | Purpose |
+| --- | --- |
+| `node scripts/check-versions.mjs` | Verifies `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json` versions agree |
+| `node scripts/check-versions.mjs --tag v0.1.0` | Also verifies a release tag matches the project version |
+| `./scripts/verify.sh` | Runs version check, lint, typecheck, production frontend build, `cargo fmt --check`, clippy and Rust tests |
+| `./scripts/build-linux.sh` | Runs `npm ci`, verifies versions and builds/stages the `.deb` |
+| `pwsh ./scripts/build-windows.ps1` | Runs `npm ci`, verifies versions and builds/stages `Kordexa-Setup-x64.exe` on Windows |
+| `node scripts/stage-artifacts.mjs <linux\|windows>` | Copies the built installer into `artifacts/` under its public release filename and writes `artifacts/SHA256SUMS.txt` |
+| `node scripts/checksums.mjs artifacts` | Regenerates `SHA256SUMS.txt` for all files in `artifacts/` |
+
+Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored by Git.
+
+## Release artifact naming
+
+| Platform | Public filename | Tauri bundle source |
+| --- | --- | --- |
+| Linux x64 | `Kordexa_0.1.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
+| Windows x64 | `Kordexa-Setup-x64.exe` | `src-tauri/target/release/bundle/nsis/` |
+
+The Windows workflow copies Tauri's generated `*-setup.exe` to the stable public filename
+`Kordexa-Setup-x64.exe`. Linux RPM output is intentionally excluded from all build and release
+workflows; see [RPM_PACKAGING.md](RPM_PACKAGING.md).
+
+## Icon regeneration
+
+Application icons are generated from the original SVG source:
+
+```bash
+npx tauri icon public/assets/branding/kordexa-icon.svg --output src-tauri/icons
+```
+
+Do not hand-edit generated icon files; update the SVG source and regenerate.
+
+## Cross-compilation from Debian to Windows
+
+The project does **not** rely on Linux-to-Windows cross-compilation for release artifacts. The
+release workflow builds Windows installers on a native `windows-latest` runner so the MSVC
+toolchain, Windows SDK, WebView2 metadata and NSIS bundler are genuine native components and can be
+validated in a real Windows environment.
+
+An experimental Linux-to-Windows path was investigated using:
+
+- Rust target `x86_64-pc-windows-msvc`
+- `cargo-xwin` (downloads MSVC CRT and Windows SDK headers/libraries)
+- `clang-cl`, `lld-link`, `llvm-ar`, `llvm-rc` from LLVM
+- a local NSIS `makensis` installation for Tauri's NSIS bundler
+
+Local result: using LLVM 19, `cargo-xwin` 0.25.0, NSIS 3.11 (`makensis`) and Tauri 2's NSIS
+bundler, the cross-build produced a valid PE32 NSIS installer
+(`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.1.0_x64-setup.exe`,
+staged as `artifacts/Kordexa-Setup-x64.exe`). It was structurally inspected (`file`, `7z`) but
+**not installed or executed on Windows**. Cross-compilation does not replace native Windows
+install/uninstall and runtime testing, so it is not used for published Windows releases. See
+[WINDOWS_BUILD.md](WINDOWS_BUILD.md) for details.
+
+## Reproducibility and version policy
+
+- Keep `package-lock.json` and `src-tauri/Cargo.lock` committed.
+- Install frontend dependencies with `npm ci` in CI and release workflows.
+- Use `node scripts/check-versions.mjs --tag "$GITHUB_REF_NAME"` before publishing.
+- Do not commit build directories, generated installers, local databases, logs or machine paths.

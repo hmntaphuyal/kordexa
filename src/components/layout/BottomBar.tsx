@@ -3,7 +3,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 
 import { shortcut } from '../../services/platform';
 import type { ButtonIconColor, TacacsCredential } from '../../types/sync';
-import { InfoIcon, MinusIcon, PlusIcon, SendIcon } from '../common/icons';
+import { ContextMenu } from '../common/ContextMenu';
+import { EditIcon, MinusIcon, PlusIcon, SendIcon, UploadIcon } from '../common/icons';
 
 const NOTES_STORAGE_KEY = 'kordexa.notesBar.text';
 const NOTES_HEIGHT_KEY = 'kordexa.notesBar.height';
@@ -30,15 +31,16 @@ interface BottomBarProps {
   onToggleNotes: () => void;
   onExecuteButton: (button: TacacsCredential) => void;
   onAddButton: () => void;
+  onImportButtons: () => void;
   onEditButton: (button: TacacsCredential) => void;
   onSendCommandText: (text: string) => void;
-  onOpenAbout: () => void;
 }
 
 /**
- * SecureCRT-inspired bottom panel combining:
+ * Bottom panel combining:
  * 1. A resizable Notes / "Send commands to active session" scratchpad bar.
- * 2. The TACACS color-dot Button Bar with `+` and `i` (About) actions.
+ * 2. The TACACS color-dot Button Bar with `+` (add) and right-click
+ *    import/add actions.
  */
 export function BottomBar({
   buttons,
@@ -48,9 +50,9 @@ export function BottomBar({
   onToggleNotes,
   onExecuteButton,
   onAddButton,
+  onImportButtons,
   onEditButton,
   onSendCommandText,
-  onOpenAbout,
 }: BottomBarProps) {
   const [notes, setNotes] = useState(() => {
     try {
@@ -71,6 +73,11 @@ export function BottomBar({
     return DEFAULT_NOTES_HEIGHT;
   });
   const [selectedBar, setSelectedBar] = useState('Default');
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    button: TacacsCredential | null;
+  } | null>(null);
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
 
   useEffect(() => {
@@ -129,6 +136,23 @@ export function BottomBar({
     () => buttons.filter((b) => (b.buttonBar || 'Default') === selectedBar),
     [buttons, selectedBar],
   );
+
+  const openBarContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) {
+      return;
+    }
+    event.preventDefault();
+    setContextMenu({ x: event.clientX, y: event.clientY, button: null });
+  };
+
+  const openButtonContextMenu = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    button: TacacsCredential,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({ x: event.clientX, y: event.clientY, button });
+  };
 
   const handleSendNotes = () => {
     if (!activeConnectionId || !notes.trim()) return;
@@ -211,7 +235,12 @@ export function BottomBar({
         </div>
       ) : null}
 
-      <div className="tacacs-bar" role="toolbar" aria-label="TACACS Button Bar">
+      <div
+        className="tacacs-bar"
+        role="toolbar"
+        aria-label="TACACS Button Bar"
+        onContextMenu={openBarContextMenu}
+      >
         <select
           className="tacacs-bar__select"
           value={selectedBar}
@@ -227,7 +256,9 @@ export function BottomBar({
 
         <div className="tacacs-bar__list">
           {visibleButtons.length === 0 ? (
-            <span className="tacacs-bar__empty">No TACACS buttons yet — click + to add one</span>
+            <span className="tacacs-bar__empty">
+              No TACACS buttons yet — click + or right-click to add/import
+            </span>
           ) : (
             visibleButtons.map((btn) => (
               <button
@@ -245,10 +276,7 @@ export function BottomBar({
                       }`
                 }
                 onClick={() => onExecuteButton(btn)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  onEditButton(btn);
-                }}
+                onContextMenu={(event) => openButtonContextMenu(event, btn)}
               >
                 <span
                   className="tacacs-bar__dot"
@@ -292,17 +320,38 @@ export function BottomBar({
           >
             <PlusIcon size={17} />
           </button>
-          <button
-            type="button"
-            className="icon-button icon-button--sm"
-            onClick={onOpenAbout}
-            aria-label="About Kordexa"
-            title="About Kordexa & Developer"
-          >
-            <InfoIcon size={17} />
-          </button>
         </div>
       </div>
+
+      {contextMenu ? (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+          items={[
+            ...(contextMenu.button
+              ? [
+                  {
+                    label: `Edit “${contextMenu.button.name}”…`,
+                    icon: <EditIcon size={16} />,
+                    onClick: () => onEditButton(contextMenu.button as TacacsCredential),
+                  },
+                ]
+              : []),
+            {
+              label: 'Add TACACS',
+              icon: <PlusIcon size={16} />,
+              onClick: onAddButton,
+              dividerBefore: Boolean(contextMenu.button),
+            },
+            {
+              label: 'Import TACACS',
+              icon: <UploadIcon size={16} />,
+              onClick: onImportButtons,
+            },
+          ]}
+        />
+      ) : null}
     </div>
   );
 }

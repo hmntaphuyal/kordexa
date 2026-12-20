@@ -29,7 +29,7 @@ export interface TacacsCredential {
 export interface TacacsCredentialInput {
   name: string;
   username?: string;
-  /** Secret Send String (e.g. `enable\nP@ssword\n`). Stored ONLY in OS keyring. */
+  /** Secret Send String (e.g. `enable\n<password>\n`). Stored ONLY in OS keyring. */
   password?: string;
   clearPassword?: boolean;
   syncEnabled: boolean;
@@ -41,6 +41,25 @@ export interface TacacsCredentialInput {
   sortOrder?: number;
   scope?: string;
   syncGroupId?: string;
+}
+
+export interface TacacsImportPreviewEntry {
+  name: string;
+  buttonBar: string;
+  iconColor: ButtonIconColor;
+  hasSecret: boolean;
+}
+
+export interface TacacsImportPreview {
+  entries: TacacsImportPreviewEntry[];
+  warnings: string[];
+  skipped: number;
+}
+
+export interface TacacsImportResult {
+  imported: number;
+  skipped: number;
+  warnings: string[];
 }
 
 export interface SyncGroup {

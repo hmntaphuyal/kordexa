@@ -1,11 +1,12 @@
 import { connectionStatusLabel, formatProtocol } from '../../services/sessionFormat';
 import { shortcut } from '../../services/platform';
 import type { TerminalTab } from '../../types/terminal';
-import { PlugIcon, SearchIcon, UnplugIcon } from '../common/icons';
+import { PlugIcon, RefreshIcon, SearchIcon, UnplugIcon } from '../common/icons';
 
 interface TerminalToolbarProps {
   activeTab: TerminalTab | null;
   onConnect: (tabId: string) => void;
+  onReconnect: (tabId: string) => void;
   onDisconnect: (tabId: string) => void;
   onFind: () => void;
 }
@@ -13,6 +14,7 @@ interface TerminalToolbarProps {
 export function TerminalToolbar({
   activeTab,
   onConnect,
+  onReconnect,
   onDisconnect,
   onFind,
 }: TerminalToolbarProps) {
@@ -39,6 +41,20 @@ export function TerminalToolbar({
         >
           <PlugIcon size={15} />
           Connect
+        </button>
+        <button
+          type="button"
+          className="button button--sm"
+          disabled={!canConnect}
+          onClick={() => activeTab && onReconnect(activeTab.id)}
+          title={
+            canConnect
+              ? 'Reconnect to this host immediately'
+              : 'Reconnect is available when the session is disconnected or has an error'
+          }
+        >
+          <RefreshIcon size={15} />
+          Reconnect
         </button>
         <button
           type="button"

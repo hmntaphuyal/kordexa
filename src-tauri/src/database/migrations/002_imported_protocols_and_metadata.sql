@@ -1,4 +1,4 @@
--- Kordexa schema version 2: imported SecureCRT metadata and unsupported protocols.
+-- Kordexa schema version 2: imported session metadata and unsupported protocols.
 --
 -- Kordexa still only connects with Telnet. Imported sessions using SSH2, Serial,
 -- Local Shell or other protocols are preserved with their original protocol name

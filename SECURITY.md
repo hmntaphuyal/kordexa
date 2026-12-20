@@ -24,9 +24,11 @@ We will acknowledge reports as promptly as possible and coordinate disclosure wi
 
 ## Security practices
 
-- Saved credentials are never written to SQLite in plaintext. Secure OS credential storage is used
-  where available; if unavailable, Kordexa must not silently store secrets insecurely.
-- Passwords and other secrets are never logged or included in error messages.
+- Saved credentials and imported TACACS send strings are never written to SQLite in plaintext.
+  Secure OS credential storage is used where available; if unavailable, Kordexa must not silently
+  store secrets insecurely.
+- Passwords and other secrets are never logged, shown in import previews or included in error
+  messages.
 - Tauri capabilities are restrictive; arbitrary shell execution, filesystem access and HTTP
   permissions are not exposed to the frontend.
 - Frontend-to-backend commands validate all inputs and use typed Rust structs.
@@ -36,6 +38,7 @@ We will acknowledge reports as promptly as possible and coordinate disclosure wi
 ## Telnet security warning
 
 **Telnet transmits credentials and terminal data in plaintext.** Kordexa does not encrypt Telnet
-sessions and does not claim that Telnet is secure. Users should only connect to devices where
-they understand and accept this risk, and should prefer encrypted protocols (planned for a future
-release) when available.
+sessions and does not claim that Telnet is secure. Saved sessions, Quick Connect and Reconnect
+start directly without a blocking dialog, while a warning remains visible in the status bar and
+terminal notice. Users should only connect to devices where they understand and accept this risk,
+and should prefer encrypted protocols (planned for a future release) when available.

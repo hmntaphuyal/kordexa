@@ -3,9 +3,10 @@
 ## Saved Sessions & Telnet
 
 1. Click **New session** (`+`) in the Session Manager or header to save a Telnet device.
-2. Click a session to open its tab. Kordexa immediately opens the unencrypted Telnet confirmation
-   dialog for it; click **Connect over Telnet** to connect.
-3. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
+2. Click a session to open its tab and connect automatically — no confirmation dialog is shown.
+3. Use **Reconnect** in the terminal toolbar (or **Session → Reconnect** / `Shift+C` when
+   disconnected) to reconnect immediately without a dialog.
+4. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
 
 
 ## Display Scale, Theme & Keyboard Shortcuts
@@ -23,28 +24,48 @@
 
 ## Telnet Security & Troubleshooting
 
-Telnet is unencrypted; Kordexa always asks for confirmation before connecting. If a connection
-fails, the message distinguishes refused connections, timeouts, unknown hosts, permission errors
-and missing local routes. Verify the host/port, local network or VPN route, and that the device's
-Telnet service is listening. Closing a tab or clicking Disconnect immediately cancels the socket
-and releases resources.
+Telnet is unencrypted: Kordexa connects directly when you open a session, submit Quick Connect
+or click **Reconnect**, and keeps a warning visible in the status bar and terminal notice instead
+of blocking each connection behind a dialog. If a connection fails, the message distinguishes
+refused connections, timeouts, unknown hosts, permission errors and missing local routes. Verify
+the host/port, local network or VPN route, and that the device's Telnet service is listening.
+Closing a tab or clicking Disconnect immediately cancels the socket and releases resources.
 
 ## Temporary Telnet Connection
 
 Click the **lightning-bolt icon** in the Session Manager header to connect to a host without
 creating or modifying any saved session or folder. After submitting the temporary connection form,
-its tab opens and the unencrypted Telnet confirmation dialog appears automatically. Temporary
-passwords stay in memory only and are discarded when the tab closes.
+its tab opens and connects automatically without a confirmation dialog. Temporary passwords stay
+in memory only and are discarded when the tab closes.
 
 ## TACACS & Saved Credentials (Per-Entry Sync Control)
 
 Click the **Key icon** in the top header to manage reusable TACACS credential entries:
 
-- Passwords are stored exclusively in the OS keyring.
+- Passwords and send strings are stored exclusively in the OS keyring.
 - **Sync** is checked by default when creating a new entry.
 - Uncheck **Sync** to keep an entry local-only (it continues working normally with the
   **Login / Autofill** button when a Telnet tab is connected, but is excluded from all sync and
   export packages).
+
+### Import TACACS buttons
+
+Right-click the TACACS button bar at the bottom (or open **Tools → Import TACACS…**) and choose
+**Import TACACS** or **Add TACACS**. The import dialog accepts a TACACS button-bar text file,
+drag-and-drop, or pasted contents. Files may contain section headers such as `Z:"Default"=00000014`,
+`Z:"Login Detail"` and `Z:"Other"`, followed by entries that use literal `\n` escapes:
+
+```text
+ SEND,<username>\n<password>\n,ROUTER-LOGIN,,,0,0,
+```
+
+Preview lists each button's label, button bar and colour without ever displaying the send string.
+Importing stores send strings only in the OS keyring. Labels that already exist on this computer
+are skipped and reported as warnings rather than failing the import.
+
+### About
+
+Click the **info icon** beside the version in the bottom status bar to open the About dialog.
 
 ## Global Configuration Sync
 

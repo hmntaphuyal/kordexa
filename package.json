@@ -2,7 +2,7 @@
   "name": "kordexa",
   "private": true,
   "version": "0.1.0",
-  "description": "Kordexa — lightweight terminal and network management for network engineers",
+  "description": "Kordexa \u2014 lightweight terminal and network management for network engineers",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -13,7 +13,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src --deny-warnings"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
@@ -30,6 +31,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }

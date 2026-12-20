@@ -33,9 +33,9 @@ const COLOR_OPTIONS: Array<{ value: ButtonIconColor; label: string }> = [
 ];
 
 /**
- * SecureCRT-style "Map Button" dialog for TACACS / OLT CLI Send String buttons.
+ * TACACS / OLT CLI Send String button dialog.
  *
- * Send Strings (e.g. `enable\nP@ssword\n` or `kordexabyhp\nkordexaP@aasowrd`) are
+ * Send Strings (e.g. `enable\n<password>\n`) are
  * stored ONLY in the OS keyring — never in SQLite or logs.
  *
  * The `Sync` checkbox belongs to each entry and is checked by default on create.
@@ -230,7 +230,7 @@ export function TacacsDialog({
               rows={3}
               value={sendString}
               onChange={(e) => setSendString(e.target.value)}
-              placeholder={'enable\\nP@ssword\\n  or  kordexabyhp\\nkordexaP@aasowrd'}
+              placeholder={'enable\\n<password>\\n'}
               spellCheck={false}
               autoComplete="off"
               style={{ fontFamily: 'monospace' }}
@@ -268,7 +268,7 @@ export function TacacsDialog({
                 type="text"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="Hauwei SKYNOC"
+                placeholder="Core Router Login"
                 required
               />
             </label>

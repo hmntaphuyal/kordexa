@@ -41,3 +41,16 @@ src-tauri/gen/schemas/
 .DS_Store
 Thumbs.db
 
+
+# Local release staging and installer output
+artifacts/
+
+# Local application data / log files that must never be committed
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Additional generated build output
+src-tauri/target/
+coverage/

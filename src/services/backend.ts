@@ -20,6 +20,8 @@ import type {
   SyncVersionSummary,
   TacacsCredential,
   TacacsCredentialInput,
+  TacacsImportPreview,
+  TacacsImportResult,
 } from '../types/sync';
 
 const FALLBACK_APP_INFO: AppInfo = {
@@ -265,6 +267,28 @@ export async function updateTacacs(
 export async function deleteTacacs(id: string): Promise<void> {
   requireDesktopBackend();
   await invoke('delete_tacacs', { id });
+}
+
+export async function previewTacacsImport(
+  content: string,
+  defaultButtonBar?: string,
+): Promise<TacacsImportPreview> {
+  requireDesktopBackend();
+  return invoke<TacacsImportPreview>('preview_tacacs_import', {
+    content,
+    defaultButtonBar,
+  });
+}
+
+export async function importTacacs(
+  content: string,
+  defaultButtonBar?: string,
+): Promise<TacacsImportResult> {
+  requireDesktopBackend();
+  return invoke<TacacsImportResult>('import_tacacs', {
+    content,
+    defaultButtonBar,
+  });
 }
 
 export async function executeTacacsButton(

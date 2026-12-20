@@ -41,8 +41,9 @@ export function buildSessionScreen(tab: TerminalTab, version: string): string {
   } else {
     lines.push(
       '  No network connection has been opened yet. Use Connect in the toolbar',
-      '  to start a Telnet session. Telnet is unencrypted and requires an explicit',
-      '  warning confirmation before connecting.',
+      '  to start a Telnet session. Saved sessions and Quick Connect connect',
+      '  immediately. Telnet is unencrypted: traffic and credentials are sent in',
+      '  clear text and can be read or modified on the network path.',
       '',
     );
   }

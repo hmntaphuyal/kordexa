@@ -914,3 +914,82 @@ fn folder_delete_transaction_rolls_back_when_database_write_fails() {
         Some(blocked.id.as_str())
     );
 }
+
+#[test]
+fn tacacs_button_file_import_uses_keyring_and_skips_existing_labels() {
+    use crate::tacacs::button_file::{import_tacacs_credentials, parse_tacacs_button_file};
+    use crate::tacacs::list_tacacs_credentials;
+
+    let (service, store) = memory_service();
+    let content = "Z:\"Default\"=00000002\n SEND,enable\\nfixture-secret\\n,First,,,0,1,\n SEND,fixture-user\\nfixture-pass\\n,Second,,,0,2,\n";
+    let parsed = parse_tacacs_button_file(content, None).expect("file should parse");
+
+    let result = service
+        .with_db_and_credentials(|connection, credentials| {
+            import_tacacs_credentials(connection, credentials, &parsed)
+        })
+        .expect("import should succeed");
+    assert_eq!(result.imported, 2);
+    assert_eq!(result.skipped, 0);
+
+    let entries = service
+        .with_db_and_credentials(|connection, _| list_tacacs_credentials(connection))
+        .expect("entries should list");
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].name, "First");
+    assert_eq!(entries[0].icon_color, "blue");
+    assert_eq!(entries[0].button_bar, "Default");
+    assert!(entries[0].has_password);
+    assert!(entries[0].sync_enabled);
+    assert_eq!(entries[0].sort_order, 0);
+    assert_eq!(entries[1].name, "Second");
+    assert_eq!(entries[1].icon_color, "red");
+    assert_eq!(entries[1].sort_order, 1);
+
+    let secrets = store.snapshot();
+    assert_eq!(secrets.len(), 2);
+    assert!(secrets
+        .values()
+        .any(|value| value == "enable\\nfixture-secret\\n"));
+    assert!(secrets
+        .values()
+        .any(|value| value == "fixture-user\\nfixture-pass\\n"));
+
+    // Re-importing the same file skips existing labels instead of failing.
+    let repeat = service
+        .with_db_and_credentials(|connection, credentials| {
+            import_tacacs_credentials(connection, credentials, &parsed)
+        })
+        .expect("repeat import should succeed");
+    assert_eq!(repeat.imported, 0);
+    assert_eq!(repeat.skipped, 2);
+    assert_eq!(repeat.warnings.len(), 2);
+    assert!(!repeat.warnings.join(" ").contains("fixture-secret"));
+    assert_eq!(store.snapshot().len(), 2);
+}
+
+#[test]
+fn tacacs_button_file_import_fails_cleanly_without_keyring_or_rows() {
+    use crate::tacacs::button_file::{import_tacacs_credentials, parse_tacacs_button_file};
+    use crate::tacacs::list_tacacs_credentials;
+
+    let db = Database::open_in_memory().expect("in-memory database should open");
+    let service = KordexaService::new(db, Arc::new(FailingCredentialStore));
+    let parsed = parse_tacacs_button_file(
+        "Z:\"Default\"=1\nSEND,enable\\nsecret\\n,Blocked,,,0,0,\n",
+        None,
+    )
+    .expect("file should parse");
+
+    let error = service
+        .with_db_and_credentials(|connection, credentials| {
+            import_tacacs_credentials(connection, credentials, &parsed)
+        })
+        .expect_err("keyring failure should surface");
+    assert!(matches!(error, AppError::Credential(_)));
+
+    let entries = service
+        .with_db_and_credentials(|connection, _| list_tacacs_credentials(connection))
+        .expect("entries should list");
+    assert!(entries.is_empty());
+}

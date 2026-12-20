@@ -254,49 +254,6 @@
   margin-top: 1px;
 }
 
-/* Security warning dialog */
-
-.security-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px;
-  color: var(--color-warning);
-  background: var(--color-bg-warning-subtle);
-  border: 1px solid var(--color-border-warning);
-  border-radius: var(--radius-sm);
-}
-
-.security-warning > svg {
-  flex: none;
-  margin-top: 1px;
-}
-
-.security-warning__title {
-  margin: 0 0 4px;
-  color: var(--color-text-primary);
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.security-warning__text {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.security-warning__list {
-  margin: 12px 0 0;
-  padding-left: 20px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  line-height: 1.55;
-}
-
-.security-warning__list li + li {
-  margin-top: 2px;
-}
 
 /* Settings panel ------------------------------------------------------------ */
 
@@ -559,4 +516,155 @@
 
 .about-dialog__link {
   color: var(--color-accent);
+}
+
+/* TACACS file import ------------------------------------------------------- */
+
+.tacacs-import__drop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--motion-fast) linear,
+    background-color var(--motion-fast) linear;
+}
+
+.tacacs-import__drop--active {
+  background: var(--color-bg-accent-subtle);
+  border-color: var(--color-accent);
+}
+
+.tacacs-import__drop > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.tacacs-import__drop > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tacacs-import__drop strong {
+  color: var(--color-text-primary);
+  font-size: var(--text-md);
+}
+
+.tacacs-import__hint {
+  margin: 3px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.tacacs-import__file-input {
+  display: none;
+}
+
+.tacacs-import__file {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.tacacs-import__file strong {
+  color: var(--color-text-secondary);
+}
+
+.tacacs-import__security {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 9px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+}
+
+.tacacs-import__security svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-warning);
+}
+
+.tacacs-import__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.tacacs-import__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+}
+
+.tacacs-import__rows {
+  display: grid;
+  gap: 4px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.tacacs-import__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: var(--text-xs);
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+}
+
+.tacacs-import__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tacacs-import__secret {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.tacacs-import__warnings {
+  padding: 8px 10px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  background: var(--color-bg-warning-subtle);
+  border: 1px solid var(--color-border-warning);
+  border-radius: var(--radius-xs);
+}
+
+.tacacs-import__warnings strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--color-text-primary);
+}
+
+.tacacs-import__warnings ul {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.45;
 }

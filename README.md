@@ -2,176 +2,223 @@
 
 **Connect. Control. Command.**
 
-Kordexa is a lightweight, modern, open-source, cross-platform terminal emulator and network
-management application designed for network engineers, ISP operators, OLT engineers and
-infrastructure administrators. It aims to be a fast, focused, free alternative to heavyweight
-commercial terminal clients, with first-class support for network engineering workflows.
+Kordexa is a lightweight, open-source, cross-platform terminal emulator and network management
+desktop application for network engineers, ISP operators, OLT engineers and infrastructure
+administrators. It is built with Tauri 2, Rust, React, TypeScript, Vite, xterm.js and SQLite.
 
 Kordexa is licensed under the [Apache License 2.0](LICENSE).
 
-> **Project status — core desktop milestones implemented.**
-> Kordexa includes SQLite-backed sessions/folders/settings, OS-keyring credentials, a real async
-> Telnet engine with negotiation and reconnect, temporary in-memory connections, a dense native-style
-> desktop UI with light/dark/system themes and display scaling, TACACS buttons, global sync core,
-> and Linux packaging/icon integration. See [docs/ROADMAP.md](docs/ROADMAP.md).
+## Project status
 
-## Current features
+Kordexa is at **v0.1.0 (pre-1.0)**. The Linux desktop feature set is implemented and the Debian
+package has been built, inspected and smoke-tested locally. Windows NSIS packaging is configured
+for the native Windows GitHub Actions workflow, and an exploratory Linux-to-Windows cross-build
+of the installer is staged locally for packaging verification only; see the platform status below
+and [docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
 
-- Tauri 2 desktop application with a Rust backend and React + TypeScript + Vite frontend.
-- **Real async Telnet engine** (Tokio + `futures-util`) with RFC-style negotiation (IAC, ECHO,
-  SGA, NAWS, terminal type), configurable connect timeout, clean disconnect, reconnect and
-  remote-close handling, per-tab resources and bounded, efficient output delivery.
-- **Mandatory unencrypted Telnet warning** before every saved-session, reconnect or temporary
-  connection. No sensitive data is logged.
-- **Temporary Telnet connections**: quick-connect dialog (host, port, optional username/password,
-  terminal type, timeout) using in-memory-only state and credentials; temporary tabs are clearly
-  marked `TEMP`, never touch SQLite, and discard credentials on close.
-- **SQLite persistence** in the OS application-data directory with transactional migrations
-  (`schema_migrations`), foreign keys and check constraints. Tables: `sessions`, `folders`,
-  `settings`, TACACS and sync tables (plus the migration table). No raw SQL is exposed over IPC.
-- **Session Manager**: create, edit, duplicate, move (via folder selection), search/filter and
-  delete saved Telnet sessions; create, rename and delete nested folders. Session names are
-  unique case-insensitively. Deleting a folder promotes its direct child folders and sessions to
-  the deleted folder's parent instead of deleting them.
-- **Credential management**: optional password storage through the OS credential manager
-  (`keyring`: Secret Service on Linux, Credential Manager on Windows, Keychain on macOS).
-  SQLite stores only a reference and the frontend only learns whether a credential exists.
-  Password changes rotate the reference and delete the old entry; deleting a session removes its
-  credential. If secure storage is unavailable, Kordexa reports an error and never falls back to
-  plaintext.
-- **Per-TACACS credential manager & button bar**: reusable login entries, OS-keyring storage,
-  sync inclusion/exclusion control, login autofill and Send String buttons.
-- **Global Configuration Sync (core)**: groups, members/roles, signed versions, audit log,
-  portable package preview/import/export operations and peer management.
-- **Persisted preferences**: theme (`system`, `dark`, `light`), terminal font size (11–20px) and
-  interface display scale (75–175%) are written to the SQLite `settings` table, with localStorage
-  kept as a browser-preview fallback. Display scale applies to the whole WebView (including
-  terminals) via the native zoom API and refits terminal views.
-- **Dense native-style desktop UI**: compact app menu bar (File/Edit/View/Session/Tools/Help),
-  resizable session sidebar tree, draggable/reorderable terminal tabs, terminal find overlay,
-  notes/TACACS bottom panel, compact status bar, accessible context menus/dialogs, native
-  window decorations, persisted window geometry, and keyboard shortcuts. Minimum window 900×560.
-- **Themes**: system-following by default with explicit dark/light overrides.
-- **App icon & Linux identity**: bold high-contrast application icon generated for every Tauri
-  target, hicolor PNG/SVG installer, desktop entry with `StartupWMClass`, and Linux bundle config
-  including all icon sizes.
-- Restrictive Tauri capability set (no shell or filesystem permissions; explicit window/webview
-  permissions only).
-- Typed Rust Tauri commands for sessions, folders, settings, credentials, Telnet, TACACS, sync
-  and application info.
+| Platform | Packaging | Local verification status |
+| --- | --- | --- |
+| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built, installed in an isolated root, launched under Xvfb, and smoke-tested**; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
+| Windows x64 | NSIS `Kordexa-Setup-x64.exe` | **Installer built locally via cross-compilation** (`artifacts/Kordexa-Setup-x64.exe`); **not installed or runtime-tested on Windows**. Native Windows CI is configured and must perform install/uninstall/runtime verification before describing Windows as verified |
+| macOS | Source build only (no release package in v0.1.0) | Not packaged or tested |
+| Linux RPM | Documentation only | **Not built or published**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
 
-## Planned features
+## Features
 
-- SSH, serial and additional protocols behind the protocol-agnostic session layer.
-- Backend capture of full terminal output for universal search across sessions.
-- Windows and macOS release packaging and signing.
-- Further Global Sync networking (Ed25519 + TLS 1.3 + VPN) and cross-device frontend flows.
+### Implemented desktop features
 
-## Security note
+- **Native desktop shell**: Tauri 2 application with a single native window, compact
+  File/Edit/View/Session/Tools/Help menu bar, toolbar actions, native window decorations,
+  persisted window geometry and a restrictive capability allow-list.
+- **Real asynchronous Telnet engine** (Tokio + `futures-util`): RFC-style Telnet negotiation
+  (IAC, ECHO, SGA, NAWS, terminal type), configurable connect timeout, clean disconnect,
+  reconnect, remote-close handling and bounded output delivery over Tauri events.
+- **Direct connections**: opening a saved session, submitting Quick Connect or clicking
+  **Reconnect** connects immediately. A persistent, non-blocking unencrypted-Telnet warning stays
+  visible in the status bar and terminal screen. Credentials and terminal traffic are never
+  logged.
+- **Temporary Quick Connect**: ephemeral Telnet sessions with optional username/password,
+  terminal type and timeout. Temporary tabs are marked `TEMP`, stay out of SQLite and discard
+  in-memory credentials when closed.
+- **SQLite persistence**: database in the OS application-data directory with WAL mode, foreign
+  keys, transactional versioned migrations, constraints and parameterised SQL. No raw SQL is
+  exposed over IPC.
+- **Session Manager**: create, edit, duplicate, search, move and delete saved Telnet sessions;
+  create, rename, nest and delete folders. Deleting a folder promotes its direct children rather
+  than deleting them. Session names are unique case-insensitively.
+- **OS credential manager**: optional saved passwords and TACACS secrets are stored through
+  Rust's `keyring` abstraction (Secret Service on Linux, Credential Manager on Windows, Keychain
+  on macOS). SQLite stores only non-secret references; if secure storage is unavailable Kordexa
+  returns an error and never falls back to plaintext.
+- **TACACS credential manager and button bar**: reusable credentials, login autofill, Send
+  String buttons, per-entry sync inclusion, and transactional button-bar text import with
+  duplicate reporting and secret-free previews. Secrets are stored only in the OS keyring.
+- **Terminal UX**: xterm.js with Fit, Search and Unicode 11 addons, one independent terminal per
+  tab, active-terminal find with case-insensitive highlighting, draggable tabs, resizable
+  sidebar and notes panel, clipboard-friendly selection and keyboard shortcuts.
+- **Appearance and accessibility**: system/dark/light themes, terminal font size (11–20 px),
+  whole-interface display scale (75–175%), CSS-variable theming, semantic dialogs/menus, focus
+  handling and the About dialog in the status bar.
+- **Global Configuration Sync local workflows**: create/join groups, role-based approvals,
+  member management, explicit version publishing with integrity/signature validation, full and
+  incremental JSON package export, preview/apply import, version restore, tombstones, peer
+  records and an audit log. Group signing secrets live in the OS keyring and personal records
+  are not modified. See [docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md).
 
-**Telnet is unencrypted.** Credentials, commands and terminal output sent over a Telnet session
-can be read or modified by anyone on the network path. Kordexa warns clearly before every Telnet
-connection and never implies that Telnet traffic is protected. Saved passwords are never written
-to SQLite, localStorage, sessionStorage, debug output or application logs; temporary passwords
-live only in memory until the tab closes. See [SECURITY.md](SECURITY.md).
+### Implemented core with limited user-facing scope
+
+- **Peer transport core**: an async TCP JSON-line peer listener/client and temporary-host test
+  flow exist in `src-tauri/src/sync/transport.rs` and are covered by Rust tests, but automatic
+  cross-device sync (starting a host, discovering peers and downloading packages) is not yet
+  exposed as an end-user sync workflow. The transport is currently plaintext TCP and uses
+  symmetric HMAC-SHA256 package signing; do not expose it to untrusted networks.
+
+### Planned or experimental (not part of the v0.1.0 feature guarantee)
+
+- SSH, serial and additional protocols behind the session abstraction.
+- Backend-captured terminal history and cross-session universal search; regex search and
+  optional device-specific live search actions.
+- Automatic LAN/Internet sync discovery, NAT traversal, relays, TLS 1.3 transport, Ed25519
+  per-device signatures and VPN integration.
+- Signed Windows/macOS release packaging and automatic updates (updater artifacts are
+  intentionally disabled in v0.1.0).
+- Distribution-native Linux RPM packages (documented as a future packaging path only).
+
+## Screenshots
+
+Screenshots are not yet committed to the repository. The dedicated location for curated release
+screenshots is [docs/screenshots/](docs/screenshots/). Screenshots must not show real credentials,
+customer names, private addresses or confidential device information.
+
+## Installation
+
+### Linux (Debian/Ubuntu x64)
+
+Release assets include `Kordexa_0.1.0_amd64.deb` and `SHA256SUMS.txt`:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+sudo apt install ./Kordexa_0.1.0_amd64.deb
+kordexa
+```
+
+Uninstall with `sudo apt remove kordexa` (or `sudo apt purge kordexa`). Local application data
+in `~/.local/share/org.kordexa.desktop/` is intentionally left behind; remove it manually to
+delete sessions and settings. OS-keyring credentials are managed by your desktop credential
+service. See [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md).
+
+### Windows (x64)
+
+Run `Kordexa-Setup-x64.exe` from the release assets. The NSIS installer defaults to a per-user
+install (no administrator prompt required) and creates Start Menu shortcuts. If Microsoft Edge
+WebView2 is missing, the installer downloads the official bootstrapper and requires an internet
+connection. Uninstall from **Settings → Apps → Kordexa** or **Apps & Features**.
+
+Native Windows builds are produced by the Windows GitHub Actions workflow. A cross-built installer
+is staged at `artifacts/Kordexa-Setup-x64.exe` for packaging review only; it has not been installed
+or executed on Windows. See [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) for build and
+verification details.
+
+### Linux RPM
+
+RPM packaging is **not published** in v0.1.0 and is intentionally excluded from CI/release
+workflows. The planned approach is documented in [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md).
+
+## Building from source
+
+Prerequisites: Node.js 20+, npm, Rust 1.89+ and the Tauri 2 platform dependencies.
+
+```bash
+npm ci
+npm run tauri dev                 # development
+npm run tauri build -- --bundles deb       # Linux .deb
+npm run tauri build -- --bundles nsis      # Windows NSIS (on Windows)
+```
+
+Convenience scripts:
+
+```bash
+./scripts/verify.sh                  # lint, typecheck, build, fmt, clippy, Rust tests
+./scripts/build-linux.sh             # build and stage the .deb into artifacts/
+pwsh ./scripts/build-windows.ps1     # build and stage Kordexa-Setup-x64.exe on Windows
+```
+
+Detailed guides:
+
+- [Building overview](docs/BUILDING.md)
+- [Linux build and packaging](docs/LINUX_BUILD.md)
+- [Windows build and NSIS installer](docs/WINDOWS_BUILD.md)
+- [Release process](docs/RELEASE_PROCESS.md)
+- [Development guide](docs/DEVELOPMENT.md)
+
+## Security and privacy
+
+**Telnet is unencrypted.** Credentials, commands and output can be read or modified on the
+network path. Kordexa keeps this warning visible but does not encrypt Telnet sessions.
+
+- Saved passwords and TACACS send strings are written only to the OS credential manager, never
+  to SQLite, `localStorage`, `sessionStorage`, logs or error messages.
+- Temporary connection passwords exist only in memory and are discarded when the tab closes.
+- The Tauri capability set grants only the window, webview-zoom and event permissions used by
+  the frontend; there are no shell, filesystem or HTTP plugin permissions.
+- The production Content Security Policy restricts scripts, styles, fonts, images and
+  connections to the app bundle and Tauri IPC.
+- Dependency vulnerabilities and licensing are reviewed in
+  [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md),
+  [docs/DEPENDENCY_LICENSE_REVIEW.md](docs/DEPENDENCY_LICENSE_REVIEW.md) and
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Data location
+
+Kordexa stores `kordexa.db` in the platform application-data directory returned by Tauri
+(`app.path().app_data_dir()`). On Linux with default settings this is typically
+`~/.local/share/org.kordexa.desktop/kordexa.db`; on Windows it is under the roaming/local
+application-data directory for `org.kordexa.desktop`. Credentials are stored separately by the
+OS credential manager, never in this database.
 
 ## Technology stack
 
-| Layer               | Technology                                             |
-| ------------------- | ------------------------------------------------------ |
-| Desktop framework   | Tauri 2                                                |
-| Backend             | Rust, Tokio, SQLite via `rusqlite` (bundled), `keyring` |
-| Frontend            | React, TypeScript (strict), Vite                       |
-| Terminal emulator   | xterm.js + Fit, Search and Unicode 11 addons           |
-| Styling             | Modern CSS with semantic CSS variables                 |
-| Persistence         | SQLite in the OS app-data directory + OS keyring       |
-
-## Getting started
-
-### Prerequisites
-
-- Node.js 20 or newer and npm
-- Rust 1.89 or newer (installed through [rustup](https://rustup.rs))
-- Platform build dependencies for Tauri 2
-- A running OS credential service for password storage (e.g. Secret Service / gnome-keyring on
-  Linux). Sessions without stored passwords work without it.
-
-On Debian/Ubuntu:
-
-```bash
-sudo apt update
-sudo apt install -y \
-  build-essential curl wget file libssl-dev libxdo-dev \
-  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-```
-
-Full setup details, including Windows and macOS notes, are in
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-### Run in development
-
-```bash
-npm install
-npm run tauri dev
-```
-
-### Build
-
-```bash
-npm run tauri build            # application + platform bundles
-npm run tauri build -- --no-bundle  # executable only
-```
-
-### Checks
-
-```bash
-npm run typecheck
-npm run build
-cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
-```
-
-### Data location
-
-Kordexa creates `kordexa.db` inside the platform application-data directory returned by Tauri
-(`app.path().app_data_dir()`). On Linux with the default configuration this is typically
-`~/.local/share/org.kordexa.desktop/kordexa.db` (respecting `XDG_DATA_HOME`). Credentials are
-stored separately by the OS credential manager, never in this database.
+| Layer | Technology |
+| --- | --- |
+| Desktop framework | Tauri 2 |
+| Backend | Rust, Tokio, SQLite via bundled `rusqlite`, `keyring` |
+| Frontend | React, TypeScript (strict), Vite, xterm.js |
+| Linting | Oxlint |
+| Persistence | SQLite in the OS app-data directory + OS keyring |
+| Packaging | Debian `.deb`, Windows NSIS installer, GitHub Actions release automation |
 
 ## Project structure
 
 ```text
-public/assets/branding/    Official Kordexa SVG logos and icon source assets
-src/
-  components/              React UI (layout, session manager, terminal, search, settings, branding)
-  hooks/                   Theme, terminal tabs/settings and SQLite-backed session manager hooks
-  services/                Typed Tauri command wrappers and session tree/filter utilities
-  styles/                  CSS variables, reset and layout/sidebar/workspace/overlay/terminal styles
-  terminal/                xterm.js palette, search-decoration tokens and not-connected session screen
-  types/                   Shared TypeScript types
-src-tauri/
-  capabilities/            Least-privilege Tauri capabilities
-  icons/                   Generated application icons from the supplied SVG
-  src/commands/            Typed Rust commands exposed over Tauri IPC
-  src/database/            SQLite connection, migrations and repositories
-  src/credentials/         CredentialStore abstraction and OS keyring implementation
-  src/services/            Validation + database/credential/Telnet orchestration
-  src/telnet/              Async Telnet protocol parser, negotiation and connection manager
-  src/tacacs/              TACACS Send String parser and command execution helpers
-  src/sync/                Global configuration sync core
-packaging/linux/           Desktop entry and hicolor icon installer
-docs/                      Architecture, user guide, Linux packaging, development, roadmap, licences
+.github/                    CI, build, release workflows and issue/PR templates
+docs/                       Architecture, build, packaging, security, release and user docs
+packaging/linux/            Desktop entry, template and hicolor icon installer
+public/assets/branding/     Original Kordexa SVG branding assets
+scripts/                    Version check, verification, build and artifact staging scripts
+src/                        React + TypeScript frontend
+src-tauri/                  Rust backend, SQLite migrations, capabilities and icons
+CHANGELOG.md                Release history
+THIRD_PARTY_NOTICES.md      Third-party dependency notices
 ```
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Development guide](docs/DEVELOPMENT.md)
 - [User guide](docs/USER_GUIDE.md)
-- [Linux packaging & desktop icons](docs/LINUX_PACKAGING.md)
-- [Roadmap](docs/ROADMAP.md)
+- [Building overview](docs/BUILDING.md)
+- [Linux build and packaging](docs/LINUX_BUILD.md)
+- [Windows build and NSIS packaging](docs/WINDOWS_BUILD.md)
+- [Future RPM packaging (document-only)](docs/RPM_PACKAGING.md)
+- [Release process](docs/RELEASE_PROCESS.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [Security review](docs/SECURITY_REVIEW.md)
+- [Performance notes](docs/PERFORMANCE.md)
 - [Dependencies and licences](docs/DEPENDENCIES.md)
+- [Dependency licence review](docs/DEPENDENCY_LICENSE_REVIEW.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Global Sync architecture](docs/SYNC_ARCHITECTURE.md)
+- [Roadmap](docs/ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
@@ -180,4 +227,4 @@ docs/                      Architecture, user guide, Linux packaging, developmen
 ## Licence
 
 Apache License 2.0 — see [LICENSE](LICENSE). Kordexa is an independent implementation and is not
-affiliated with or derived from SecureCRT or any other proprietary terminal product.
+affiliated with or derived from any proprietary terminal product.

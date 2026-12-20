@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify release version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: versions
+        run: |
+          node scripts/check-versions.mjs --tag "${GITHUB_REF_NAME}"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    name: Build Linux .deb
+    needs: verify
+    uses: ./.github/workflows/build-linux.yml
+
+  build-windows:
+    name: Build Windows NSIS .exe
+    needs: verify
+    uses: ./.github/workflows/build-windows.yml
+
+  publish:
+    name: Publish GitHub Release
+    needs: [verify, build-linux, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: kordexa-linux-deb
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: kordexa-windows-nsis
+          path: artifacts
+      - name: Generate SHA-256 checksums
+        run: node scripts/checksums.mjs artifacts
+      - name: Prepare release notes
+        run: |
+          if [ -f "docs/release-notes/${GITHUB_REF_NAME}.md" ]; then
+            cp "docs/release-notes/${GITHUB_REF_NAME}.md" release-notes.md
+          else
+            {
+              echo "## Kordexa ${GITHUB_REF_NAME}"
+              echo
+              echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md) for details."
+              echo
+              echo "Linux source and Windows builds are produced by the native GitHub Actions runners. RPM packages are not published in this release."
+            } > release-notes.md
+          fi
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-notes.md
+          files: |
+            artifacts/Kordexa_*.deb
+            artifacts/Kordexa-Setup-x64.exe
+            artifacts/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false

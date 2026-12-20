@@ -228,6 +228,7 @@ export function TerminalWorkspace({
       <TerminalToolbar
         activeTab={activeTab}
         onConnect={onConnectTab}
+        onReconnect={onConnectTab}
         onDisconnect={onDisconnectTab}
         onFind={onOpenFind}
       />

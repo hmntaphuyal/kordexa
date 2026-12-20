@@ -84,7 +84,7 @@ export function TemporaryConnectionDialog({
           </button>
           <button type="submit" form="temporary-connection-form" className="button button--primary">
             <BoltIcon size={15} />
-            Review and connect
+            Connect
           </button>
         </>
       }
@@ -194,8 +194,8 @@ export function TemporaryConnectionDialog({
         <p className="form-warning">
           <WarningIcon size={16} />
           <span>
-            Telnet is unencrypted. You will see a security warning to confirm before the connection
-            opens.
+            Telnet is unencrypted. Kordexa connects immediately and keeps a warning visible in
+            the status bar.
           </span>
         </p>
       </form>

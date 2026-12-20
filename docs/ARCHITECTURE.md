@@ -42,7 +42,7 @@ Kordexa is a single-window Tauri 2 desktop application:
 | --- | --- |
 | `src/App.tsx` | Application shell composition: SQLite-backed session manager state, tab state, workspace, status bar and settings |
 | `src/components/layout/MenuBar.tsx` | Compact native-style application menus (File/Edit/View/Session/Tools/Help), toolbar actions and zoom controls |
-| `src/components/layout/StatusBar.tsx` | Compact 24px status bar: connection state, active tab/target, protocol/encoding, terminal size, Telnet-unencrypted warning and version |
+| `src/components/layout/StatusBar.tsx` | Compact 24px status bar: connection state, active tab/target, protocol/encoding, terminal size, Telnet-unencrypted warning, About button and version |
 | `src/components/session-manager/SessionManager.tsx` | Sidebar container: loading/error/retry states, filter, add actions, tree, context menus, dialogs and delete confirmation |
 | `src/components/session-manager/SessionTree.tsx`, `FolderItem.tsx`, `SessionItem.tsx` | Hierarchical folder/session rendering, filter states, status indicators and context-menu triggers |
 | `src/components/session-manager/SessionFormDialog.tsx` | Validated session add/edit form including username, optional password set/remove, terminal type and timeout; stays open with a saving state and surfaces backend errors |
@@ -53,6 +53,8 @@ Kordexa is a single-window Tauri 2 desktop application:
 | `src/components/terminal/TerminalTabBar.tsx`, `TerminalToolbar.tsx` | Saved-session tab bar/toolbar; tabs are never labelled as demo/preview |
 | `src/components/terminal/TerminalView.tsx` | xterm.js lifecycle wrapper (Terminal + Fit + Unicode 11 + Search addons) per tab |
 | `src/components/search/TerminalSearch.tsx` | Single universal search input with highlights, count and next/previous navigation |
+| `src/components/sync/TacacsDialog.tsx`, `TacacsImportDialog.tsx`, `SyncPanel.tsx` | TACACS credential management, button-bar text import dialog and Global Sync local group/version/export/import/audit workflows |
+| `src/components/layout/BottomBar.tsx` | Notes panel and TACACS button bar with Add/Import context menu and Send String execution |
 | `src/hooks/useTheme.ts` | Theme state (`system`/`dark`/`light`), `data-theme` application, SQLite persistence with localStorage fallback, native title-bar sync |
 | `src/hooks/useSessionManager.ts` | Async SQLite-backed session/folder state: local updates (no full reload), loading/error states, expansion, duplicate naming and folder delete results |
 | `src/hooks/useTerminalTabs.ts` | Open saved-session tabs, session-to-tab reuse, metadata sync on edit and close on delete, neighbour fallback |
@@ -77,8 +79,8 @@ Frontend design decisions:
   terminal output updates and are refitted when they become visible or font size/display scale changes.
 - **Search architecture.** One search input targets the active terminal handle through
   `@xterm/addon-search` (`caseSensitive: false`, `regex: false`), reading highlight colours from
-  CSS tokens. The handle-based API is designed to fan out to captured output across sessions in
-  Milestone 5 without adding text-type-specific logic.
+  CSS tokens. The handle-based API is designed to fan out to captured output across sessions
+  when cross-session captured search is implemented, without adding text-type-specific logic.
 - **Backend-backed session state.** `useSessionManager` loads from SQLite on mount (with loading,
   error/retry and dismiss states). Mutations call typed commands and update only affected
   records locally; failed requests surface backend messages and leave state unchanged. Dialogs
@@ -114,7 +116,7 @@ Frontend design decisions:
 | `src-tauri/src/models.rs` | IPC request/response types with redacted `Debug` implementations for secrets |
 | `src-tauri/src/error.rs` | Typed `AppError` serialized as `{ code, message }` |
 | `src-tauri/src/telnet/` | Async Telnet protocol parser/negotiator and connection manager |
-| `src-tauri/src/tacacs/` | TACACS Send String parser and command execution helpers |
+| `src-tauri/src/tacacs/` | TACACS Send String parser, button-bar text import parser/transactional importer and command execution helpers |
 | `src-tauri/src/sync/` | Global configuration sync core |
 | `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store and Telnet manager |
 | `src-tauri/src/tests.rs` | Integration-style Rust tests for migrations, CRUD, credentials, persistence and rollback |
@@ -170,6 +172,10 @@ Frontend design decisions:
   fallback file or column. Sessions without passwords work when no keyring is available.
 - `set_session_credential` and `delete_session_credential` are also exposed as explicit typed
   commands, alongside optional `password` / `clearCredential` fields on session create/update.
+- TACACS button-bar text imports parse `Z:"Section"` headers and `SEND,` CSV entries in Rust.
+  Preview responses contain only labels, button bars, colours and `hasSecret`; send strings are
+  written to the OS keyring before a transactional SQLite insert, cleaned up on failure, and
+  skipped with non-secret warnings when a label already exists.
 
 #### Tauri commands
 
@@ -190,6 +196,11 @@ Frontend design decisions:
 | `telnet_connect` / `telnet_send_input` / `telnet_resize` / `telnet_disconnect` | target/config and connection id | event/state acknowledgement |
 | `set_session_credential` | `input: { sessionId, secret }` | `Session` |
 | `delete_session_credential` | `sessionId` | `()` |
+| `list_tacacs` / `create_tacacs` / `update_tacacs` / `delete_tacacs` | entry input / id | `TacacsCredential` / `()` |
+| `preview_tacacs_import` | `content`, optional `defaultButtonBar` | non-secret `TacacsImportPreview` |
+| `import_tacacs` | `content`, optional `defaultButtonBar` | `TacacsImportResult` |
+| `execute_tacacs_button` / `autofill_tacacs_login` | connection/entry identifiers | acknowledgement |
+| `sync_*` commands | typed group/member/version/import/peer requests | groups, members, versions, packages, previews, audit/peer records |
 
 All commands return `Result<T, AppError>` serialized as `{ code, message }`. Inputs are validated
 in Rust (names/host trimming and control-character checks, port 1–65535, timeout 1–3600, font
@@ -210,8 +221,9 @@ Secrets are redacted from `Debug` output and never included in error messages.
 - Command inputs are validated in Rust before use; typed errors never expose secrets or raw SQL.
 - Passwords are written only to the OS credential manager and never to SQLite, logs, error
   messages or frontend persistence. There is no plaintext fallback.
-- Telnet is inherently unencrypted; the UI requires explicit confirmation before every Telnet
-  connection. Output and credentials are never logged.
+- Telnet is inherently unencrypted; saved sessions, Quick Connect and Reconnect start directly
+  while a visible warning remains in the status bar and terminal screen. Output and credentials
+  are never logged.
 - Release builds use the strict production CSP. `connect-src` is limited to the app and Tauri
   IPC.
 

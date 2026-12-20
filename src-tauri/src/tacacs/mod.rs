@@ -1,3 +1,4 @@
+pub mod button_file;
 pub mod send_string;
 
 use std::fmt;
@@ -46,7 +47,7 @@ pub struct TacacsCredentialInput {
     pub name: String,
     /// Optional legacy username (defaults to `send-string` for CLI Send String buttons).
     pub username: Option<String>,
-    /// Secret Send String (e.g. `enable\nP@ssword\n`) or password.
+    /// Secret Send String (e.g. `enable\n<password>\n`) or password.
     /// Stored ONLY in the OS keyring; never in SQLite or logs.
     pub password: Option<String>,
     pub clear_password: Option<bool>,
