@@ -1,0 +1,73 @@
+import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+import { XIcon } from './icons';
+
+interface ModalProps {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  size?: 'sm' | 'md' | 'lg';
+}
+
+/**
+ * Accessible modal dialog rendered in a portal. Closing via backdrop, Escape or
+ * the header button keeps keyboard users from getting trapped.
+ */
+export function Modal({ title, onClose, children, footer, size = 'sm' }: ModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    const focusable = dialogRef.current?.querySelector<HTMLElement>(
+      'input, select, textarea, button:not(.modal__close)',
+    );
+    focusable?.focus({ preventScroll: true });
+  }, []);
+
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={`modal modal--${size}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="modal__header">
+          <h2 className="modal__title">{title}</h2>
+          <button
+            type="button"
+            className="icon-button icon-button--sm modal__close"
+            onClick={onClose}
+            aria-label="Close dialog"
+          >
+            <XIcon size={14} />
+          </button>
+        </div>
+        <div className="modal__body">{children}</div>
+        {footer ? <div className="modal__footer">{footer}</div> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -1,0 +1,434 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+
+import type { AppInfo } from '../types/app';
+import type {
+  FolderDeleteResult,
+  FolderDraft,
+  SavedSession,
+  SessionDraft,
+  SessionFolder,
+} from '../types/session';
+import type { Theme } from '../types/theme';
+import type {
+  ImportOptions,
+  ImportPreview,
+  ImportReport,
+} from '../types/import';
+import type {
+  CreateGroupResult,
+  GroupInvitation,
+  ImportDiffPreview,
+  SyncAuditEvent,
+  SyncGroup,
+  SyncMember,
+  SyncPeerRecord,
+  SyncVersionSummary,
+  TacacsCredential,
+  TacacsCredentialInput,
+} from '../types/sync';
+
+const FALLBACK_APP_INFO: AppInfo = {
+  name: 'Kordexa',
+  version: '0.1.0',
+  tagline: 'Connect. Control. Command.',
+};
+
+export interface AppSettings {
+  theme: Theme | null;
+  terminalFontSize: number | null;
+}
+
+export interface AppSettingsPatch {
+  theme?: Theme;
+  terminalFontSize?: number;
+}
+
+interface SessionPayload {
+  name: string;
+  host: string;
+  port: number;
+  folderId: string | null;
+  protocol?: string;
+  username?: string | null;
+  password?: string;
+  clearCredential?: boolean;
+  terminalType?: string;
+  timeoutSeconds?: number;
+}
+
+/** Converts typed backend/command errors into safe user-facing text. */
+export function getErrorMessage(error: unknown): string {
+  if (typeof error === 'string' && error.trim()) {
+    return error;
+  }
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) {
+      return message;
+    }
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return 'An unexpected error occurred.';
+}
+
+function requireDesktopBackend(): void {
+  if (!isTauri()) {
+    throw new Error(
+      'Persistent session storage is only available in the Kordexa desktop application.',
+    );
+  }
+}
+
+function toSessionPayload(draft: SessionDraft): SessionPayload {
+  const payload: SessionPayload = {
+    name: draft.name,
+    host: draft.host,
+    port: draft.port,
+    folderId: draft.folderId,
+    protocol: draft.protocol,
+    username: draft.username,
+    terminalType: draft.terminalType,
+    timeoutSeconds: draft.timeoutSeconds,
+  };
+  if (draft.password && draft.password.length > 0) {
+    payload.password = draft.password;
+  }
+  if (draft.clearCredential) {
+    payload.clearCredential = true;
+  }
+  return payload;
+}
+
+export async function getAppInfo(): Promise<AppInfo> {
+  if (!isTauri()) {
+    return FALLBACK_APP_INFO;
+  }
+
+  try {
+    return await invoke<AppInfo>('app_info');
+  } catch (error) {
+    console.warn('Unable to read application metadata from the backend.', getErrorMessage(error));
+    return FALLBACK_APP_INFO;
+  }
+}
+
+export async function getAppSettings(): Promise<AppSettings> {
+  if (!isTauri()) {
+    return { theme: null, terminalFontSize: null };
+  }
+  try {
+    return await invoke<AppSettings>('get_app_settings');
+  } catch (error) {
+    console.warn('Unable to load application settings from SQLite.', getErrorMessage(error));
+    return { theme: null, terminalFontSize: null };
+  }
+}
+
+export async function updateAppSettings(patch: AppSettingsPatch): Promise<void> {
+  if (!isTauri()) {
+    return;
+  }
+  try {
+    await invoke('update_app_settings', { patch });
+  } catch (error) {
+    console.warn('Unable to save application settings to SQLite.', getErrorMessage(error));
+  }
+}
+
+export async function listSessions(): Promise<SavedSession[]> {
+  requireDesktopBackend();
+  return invoke<SavedSession[]>('list_sessions');
+}
+
+export async function createSession(draft: SessionDraft): Promise<SavedSession> {
+  requireDesktopBackend();
+  return invoke<SavedSession>('create_session', { input: toSessionPayload(draft) });
+}
+
+export async function updateSession(
+  sessionId: string,
+  draft: SessionDraft,
+): Promise<SavedSession> {
+  requireDesktopBackend();
+  return invoke<SavedSession>('update_session', {
+    id: sessionId,
+    input: toSessionPayload(draft),
+  });
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  requireDesktopBackend();
+  await invoke('delete_session', { id: sessionId });
+}
+
+export async function moveSession(
+  sessionId: string,
+  folderId: string | null,
+): Promise<SavedSession> {
+  requireDesktopBackend();
+  return invoke<SavedSession>('move_session', { id: sessionId, folderId });
+}
+
+export async function listFolders(): Promise<SessionFolder[]> {
+  requireDesktopBackend();
+  return invoke<SessionFolder[]>('list_folders');
+}
+
+export async function createFolder(draft: FolderDraft): Promise<SessionFolder> {
+  requireDesktopBackend();
+  return invoke<SessionFolder>('create_folder', { input: draft });
+}
+
+export async function updateFolder(
+  folderId: string,
+  draft: FolderDraft,
+): Promise<SessionFolder> {
+  requireDesktopBackend();
+  return invoke<SessionFolder>('update_folder', {
+    id: folderId,
+    input: draft,
+  });
+}
+
+export async function deleteFolder(folderId: string): Promise<FolderDeleteResult> {
+  requireDesktopBackend();
+  return invoke<FolderDeleteResult>('delete_folder', { folderId });
+}
+
+
+export type TelnetConnectTarget =
+  | { kind: 'session'; sessionId: string }
+  | {
+      kind: 'temporary';
+      host: string;
+      port: number;
+      username?: string;
+      password?: string;
+      terminalType?: string;
+      timeoutSeconds?: number;
+    };
+
+export interface TelnetConnectRequest {
+  connectionId: string;
+  target: TelnetConnectTarget;
+  cols?: number;
+  rows?: number;
+}
+
+/**
+ * Opens a real Telnet connection. Credentials for temporary sessions are
+ * passed in memory and never logged or persisted by the frontend.
+ */
+export async function telnetConnect(request: TelnetConnectRequest): Promise<void> {
+  requireDesktopBackend();
+  await invoke('telnet_connect', { request });
+}
+
+export async function telnetSendInput(connectionId: string, data: string): Promise<void> {
+  requireDesktopBackend();
+  await invoke('telnet_send_input', { connectionId, data });
+}
+
+export async function telnetResize(
+  connectionId: string,
+  cols: number,
+  rows: number,
+): Promise<void> {
+  requireDesktopBackend();
+  await invoke('telnet_resize', { connectionId, cols, rows });
+}
+
+export async function telnetDisconnect(connectionId: string): Promise<void> {
+  requireDesktopBackend();
+  await invoke('telnet_disconnect', { connectionId });
+}
+
+export async function previewSecureCrtImport(xml: string): Promise<ImportPreview> {
+  requireDesktopBackend();
+  return invoke<ImportPreview>('preview_securecrt_import', { xml });
+}
+
+export async function commitSecureCrtImport(
+  xml: string,
+  options: ImportOptions,
+): Promise<ImportReport> {
+  requireDesktopBackend();
+  return invoke<ImportReport>('commit_securecrt_import', { xml, options });
+}
+
+// --- Per-TACACS Credential Manager ---
+
+export async function listTacacs(): Promise<TacacsCredential[]> {
+  requireDesktopBackend();
+  return invoke<TacacsCredential[]>('list_tacacs');
+}
+
+export async function createTacacs(input: TacacsCredentialInput): Promise<TacacsCredential> {
+  requireDesktopBackend();
+  return invoke<TacacsCredential>('create_tacacs', { input });
+}
+
+export async function updateTacacs(
+  id: string,
+  input: TacacsCredentialInput,
+): Promise<TacacsCredential> {
+  requireDesktopBackend();
+  return invoke<TacacsCredential>('update_tacacs', { id, input });
+}
+
+export async function deleteTacacs(id: string): Promise<void> {
+  requireDesktopBackend();
+  await invoke('delete_tacacs', { id });
+}
+
+export async function executeTacacsButton(
+  connectionId: string,
+  tacacsId: string,
+  clipboard?: string,
+): Promise<void> {
+  requireDesktopBackend();
+  await invoke('execute_tacacs_button', { connectionId, tacacsId, clipboard });
+}
+
+export async function autofillTacacsLogin(
+  connectionId: string,
+  tacacsId: string,
+): Promise<void> {
+  requireDesktopBackend();
+  await invoke('autofill_tacacs_login', { connectionId, tacacsId });
+}
+
+// --- Global Configuration Sync ---
+
+export async function syncListGroups(): Promise<SyncGroup[]> {
+  requireDesktopBackend();
+  return invoke<SyncGroup[]>('sync_list_groups');
+}
+
+export async function syncCreateGroup(input: {
+  name: string;
+  ownerName: string;
+  deviceName: string;
+}): Promise<CreateGroupResult> {
+  requireDesktopBackend();
+  return invoke<CreateGroupResult>('sync_create_group', { input });
+}
+
+export async function syncJoinGroup(input: {
+  groupId: string;
+  groupName: string;
+  groupSecret: string;
+  displayName: string;
+  deviceName: string;
+  role?: string;
+}): Promise<SyncGroup> {
+  requireDesktopBackend();
+  return invoke<SyncGroup>('sync_join_group', { input });
+}
+
+export async function syncListMembers(groupId: string): Promise<SyncMember[]> {
+  requireDesktopBackend();
+  return invoke<SyncMember[]>('sync_list_members', { groupId });
+}
+
+export async function syncUpdateMember(
+  groupId: string,
+  memberId: string,
+  status: string,
+  role?: string,
+): Promise<SyncMember> {
+  requireDesktopBackend();
+  return invoke<SyncMember>('sync_update_member', { groupId, memberId, status, role });
+}
+
+export async function syncTransferOwnership(
+  groupId: string,
+  newOwnerMemberId: string,
+): Promise<SyncGroup> {
+  requireDesktopBackend();
+  return invoke<SyncGroup>('sync_transfer_ownership', { groupId, newOwnerMemberId });
+}
+
+export async function syncSetPaused(groupId: string, paused: boolean): Promise<SyncGroup> {
+  requireDesktopBackend();
+  return invoke<SyncGroup>('sync_set_paused', { groupId, paused });
+}
+
+export async function syncSetHosting(
+  groupId: string,
+  hostingEnabled: boolean,
+): Promise<SyncGroup> {
+  requireDesktopBackend();
+  return invoke<SyncGroup>('sync_set_hosting', { groupId, hostingEnabled });
+}
+
+export async function syncRotateKey(groupId: string): Promise<GroupInvitation> {
+  requireDesktopBackend();
+  return invoke<GroupInvitation>('sync_rotate_key', { groupId });
+}
+
+export async function syncDeleteGroup(groupId: string): Promise<void> {
+  requireDesktopBackend();
+  await invoke('sync_delete_group', { groupId });
+}
+
+export async function syncPublishVersion(groupId: string, summary: string): Promise<unknown> {
+  requireDesktopBackend();
+  return invoke('sync_publish_version', { groupId, summary });
+}
+
+export async function syncListVersions(groupId: string): Promise<SyncVersionSummary[]> {
+  requireDesktopBackend();
+  return invoke<SyncVersionSummary[]>('sync_list_versions', { groupId });
+}
+
+export async function syncRestoreVersion(
+  groupId: string,
+  versionNumber: number,
+): Promise<unknown> {
+  requireDesktopBackend();
+  return invoke('sync_restore_version', { groupId, versionNumber });
+}
+
+export async function syncExportPackage(
+  groupId: string,
+  versionNumber?: number,
+  incremental?: boolean,
+): Promise<string> {
+  requireDesktopBackend();
+  return invoke<string>('sync_export_package', { groupId, versionNumber, incremental });
+}
+
+export async function syncPreviewImport(
+  groupId: string,
+  packageJson: string,
+): Promise<ImportDiffPreview> {
+  requireDesktopBackend();
+  return invoke<ImportDiffPreview>('sync_preview_import', { groupId, packageJson });
+}
+
+export async function syncApplyImport(groupId: string, packageJson: string): Promise<SyncGroup> {
+  requireDesktopBackend();
+  return invoke<SyncGroup>('sync_apply_import', { groupId, packageJson });
+}
+
+export async function syncListAudit(groupId: string): Promise<SyncAuditEvent[]> {
+  requireDesktopBackend();
+  return invoke<SyncAuditEvent[]>('sync_list_audit', { groupId });
+}
+
+export async function syncListPeers(groupId: string): Promise<SyncPeerRecord[]> {
+  requireDesktopBackend();
+  return invoke<SyncPeerRecord[]>('sync_list_peers', { groupId });
+}
+
+export async function syncAddPeer(
+  groupId: string,
+  address: string,
+  port: number,
+): Promise<SyncPeerRecord> {
+  requireDesktopBackend();
+  return invoke<SyncPeerRecord>('sync_add_peer', { groupId, address, port });
+}

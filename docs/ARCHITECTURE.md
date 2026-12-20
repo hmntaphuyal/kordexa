@@ -1,0 +1,248 @@
+# Kordexa Architecture
+
+This document describes the design of Kordexa and separates what is implemented today
+(Milestones 1–3) from planned modules.
+
+## 1. Overview
+
+Kordexa is a single-window Tauri 2 desktop application:
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ React + TypeScript UI (WebView)                              │
+│  AppHeader · SessionManager · Tabs · TerminalView · Search   │
+│  StatusBar · SettingsPanel                                   │
+└───────────────────────────┬──────────────────────────────────┘
+                            │ Tauri IPC (typed invoke commands)
+┌───────────────────────────┴──────────────────────────────────┐
+│ Rust backend (Tauri runtime)                                 │
+│  commands/   services/   database/   credentials/            │
+│  validation/ models/ error/ state/                           │
+└───────────────┬──────────────────────────┬───────────────────┘
+                │                          │
+       ┌────────▼─────────┐       ┌────────▼──────────────────┐
+       │ SQLite kordexa.db│       │ OS credential manager      │
+       │ (app data dir)   │       │ (keyring, no fallback)     │
+       └──────────────────┘       └───────────────────────────┘
+```
+
+- The **frontend** owns presentation and xterm.js rendering. It never touches sockets, files or
+  databases directly; it calls typed Tauri commands through `src/services/backend.ts`.
+- The **Rust backend** owns persistence, validation, credential storage and (from Milestone 4)
+  networking and connection lifecycle.
+- Tauri capabilities are explicitly allow-listed. No shell, filesystem or HTTP plugin
+  permissions are granted; the only core permission currently granted is
+  `core:window:allow-set-theme` for syncing the native title bar with the in-app theme.
+
+## 2. Implemented in Milestones 1–3
+
+### Frontend
+
+| Path | Responsibility |
+| --- | --- |
+| `src/App.tsx` | Application shell composition: SQLite-backed session manager state, tab state, workspace, status bar and settings |
+| `src/components/branding/BrandLogo.tsx` | Chooses dark/light logo asset from the active theme, preserves aspect ratio |
+| `src/components/layout/AppHeader.tsx` | Brand header, sidebar toggle, new-session action, theme toggle and settings entry |
+| `src/components/layout/StatusBar.tsx` | Connection state (`Not connected`), active session label, protocol notice, Telnet-unencrypted warning, version and theme |
+| `src/components/session-manager/SessionManager.tsx` | Sidebar container: loading/error/retry states, filter, add actions, tree, context menus, dialogs and delete confirmation |
+| `src/components/session-manager/SessionTree.tsx`, `FolderItem.tsx`, `SessionItem.tsx` | Hierarchical folder/session rendering, filter states, status indicators and context-menu triggers |
+| `src/components/session-manager/SessionFormDialog.tsx` | Validated session add/edit form including username, optional password set/remove, terminal type and timeout; stays open with a saving state and surfaces backend errors |
+| `src/components/session-manager/FolderFormDialog.tsx` | Validated folder add/edit dialog with parent selection and cycle prevention |
+| `src/components/common/ContextMenu.tsx`, `Modal.tsx`, `ConfirmDialog.tsx`, `icons.tsx` | Accessible portal menus/dialogs and shared inline icons |
+| `src/components/settings/SettingsPanel.tsx`, `ThemeToggle.tsx` | Settings drawer (theme, terminal font size, storage information and Telnet security notes) and header theme action |
+| `src/components/terminal/TerminalWorkspace.tsx` | Tab bar, toolbar, empty state, hidden-but-mounted panes and active-terminal handle registry |
+| `src/components/terminal/TerminalTabBar.tsx`, `TerminalToolbar.tsx` | Saved-session tab bar/toolbar; tabs are never labelled as demo/preview |
+| `src/components/terminal/TerminalView.tsx` | xterm.js lifecycle wrapper (Terminal + Fit + Unicode 11 + Search addons) per tab |
+| `src/components/terminal/SessionScreen.tsx` | Honest local “Not connected” screen rendered in a saved-session tab; no fake terminal output |
+| `src/components/search/TerminalSearch.tsx` | Single universal search input with highlights, count and next/previous navigation |
+| `src/hooks/useTheme.ts` | Theme state, `data-theme` application, SQLite persistence with localStorage fallback, native title-bar sync |
+| `src/hooks/useSessionManager.ts` | Async SQLite-backed session/folder state: local updates (no full reload), loading/error states, expansion, duplicate naming and folder delete results |
+| `src/hooks/useTerminalTabs.ts` | Open saved-session tabs, session-to-tab reuse, metadata sync on edit and close on delete, neighbour fallback |
+| `src/hooks/useTerminalSettings.ts` | Persisted terminal font size (11–20px) in SQLite with localStorage fallback (key `kordexa.terminal.fontSize`) |
+| `src/services/backend.ts` | Typed wrappers for every Tauri command and safe error-message extraction; desktop-only guard for persistence |
+| `src/services/sessionTree.ts` | Hierarchical tree building, name/host filter, folder options for forms and child counts |
+| `src/terminal/terminalTheme.ts` | Reads CSS custom properties into an xterm.js `ITheme` and search-decoration palette |
+| `src/terminal/sessionScreen.ts` | Shared honest “Not connected” text for saved-session tabs |
+| `src/styles/theme.css` | Semantic CSS variables for dark and light themes, ANSI colours and search highlights |
+| `src/styles/global.css` | Reset, shared controls, inputs, buttons and search-field primitives |
+| `src/styles/app.css`, `sidebar.css`, `workspace.css`, `overlays.css`, `terminal.css` | Layout, sidebar, workspace/tabs/toolbar, menus/modals/settings, terminal styling |
+| `src/types/` | Shared strict TypeScript models for app info, sessions/folders, terminal tabs/handles and themes |
+
+Frontend design decisions:
+
+- **No terminal state in React.** Each `TerminalView` creates its own xterm.js `Terminal`,
+  Fit, Unicode 11 and Search addon instances, kept in refs. Output never enters React state and
+  terminal buffers stay alive while their tab is inactive (panes are hidden, not unmounted), so
+  each tab's scrollback and search results remain independent. Only the active tab's
+  `TerminalHandle` is passed to the universal search component.
+- **Registry, not re-renders.** `TerminalWorkspace` keeps a `Map<tabId, TerminalHandle>` and
+  updates the active handle only when tabs mount, unmount or switch. Hidden panes produce no
+  terminal output updates and are refitted when they become visible or the font size changes.
+- **Search architecture.** One search input targets the active terminal handle through
+  `@xterm/addon-search` (`caseSensitive: false`, `regex: false`), reading highlight colours from
+  CSS tokens. The handle-based API is designed to fan out to captured output across sessions in
+  Milestone 5 without adding text-type-specific logic.
+- **Backend-backed session state.** `useSessionManager` loads from SQLite on mount (with loading,
+  error/retry and dismiss states). Mutations call typed commands and update only affected
+  records locally; failed requests surface backend messages and leave state unchanged. Dialogs
+  keep open while saving.
+- **Honest saved-session tabs.** Opening a saved session creates or reuses a tab labelled with
+  the session name. Because no network engine exists yet, the tab shows a local “Not connected”
+  screen and the status bar reports `Not connected`; no fake terminal output or demo labels are
+  shown. Editing a session updates its tab label; deleting it closes its tab.
+- **Theme tokens only.** Components use semantic CSS variables from `theme.css`. xterm reads the
+  same variables after the theme attribute is applied (via `useLayoutEffect`) so the canvas,
+  search highlights and terminal palette always match. The only literal hex values outside
+  `theme.css` are defensive fallbacks in `src/terminal/terminalTheme.ts`.
+- **Settings persistence.** Theme and font size are written to SQLite via `update_app_settings`
+  and loaded via `get_app_settings` at startup. `localStorage` remains as a fallback for the
+  browser-only Vite preview (where Tauri IPC is absent).
+- **Cleanup.** On unmount the `ResizeObserver` is disconnected, pending animation frames are
+  cancelled, the handle is unregistered and the terminal with all addons is disposed, preventing
+  leaks across tab open/close cycles.
+- **Security baseline.** `index.html` contains no inline scripts. A strict CSP is configured for
+  production and a dev-only CSP additionally allows Vite HMR on localhost.
+- **Brand assets.** The original supplied SVGs are kept unmodified under
+  `public/assets/branding/`. Tauri icons under `src-tauri/icons/` are generated from
+  `kordexa-icon.svg`.
+
+### Backend
+
+| Path | Responsibility |
+| --- | --- |
+| `src-tauri/src/main.rs` | Native entry point |
+| `src-tauri/src/lib.rs` | Tauri builder, SQLite/credential state setup, command registration, fatal startup error reporting |
+| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials` and `app_info` |
+| `src-tauri/src/services/mod.rs` | `KordexaService`: validation, database/credential orchestration, credential rotation/rollback |
+| `src-tauri/src/database/` | `Database` connection wrapper, migration runner, typed repositories (`sessions`, `folders`, `settings`) |
+| `src-tauri/src/database/migrations/001_initial_schema.sql` | Version 1 schema |
+| `src-tauri/src/credentials/` | `CredentialStore` trait, `OsCredentialStore` via `keyring`, tests-only `MemoryCredentialStore` |
+| `src-tauri/src/validation.rs` | Input normalization and validation rules shared by all commands |
+| `src-tauri/src/models.rs` | IPC request/response types with redacted `Debug` implementations for secrets |
+| `src-tauri/src/error.rs` | Typed `AppError` serialized as `{ code, message }` |
+| `src-tauri/src/state.rs` | Managed `AppState` holding the service |
+| `src-tauri/src/tests.rs` | Integration-style Rust tests for migrations, CRUD, credentials, persistence and rollback |
+| `src-tauri/capabilities/default.json` | Capability scoped to the `main` window with minimal permissions |
+
+#### Storage and migrations
+
+- On startup, `lib.rs` resolves `app.path().app_data_dir()`, creates the directory if needed and
+  opens `kordexa.db`. If the directory cannot be created, migrations fail or the schema is
+  incompatible, startup logs a clear error and exits rather than running against an unknown
+  database. The database is never placed in the installation directory.
+- Connections enable `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000` and (for on-disk
+  databases) `PRAGMA journal_mode = WAL`.
+- `database/migrations.rs` maintains `schema_migrations(version, name, applied_at)`. Each pending
+  migration runs inside a single transaction with its insert, so a failure rolls back completely.
+  Re-running is idempotent. A database whose highest applied version is newer than the binary
+  supports is rejected, as is an incomplete migration history (missing version below the
+  highest applied version).
+- Migration `001_initial_schema` creates:
+  - `folders(id, name, parent_id, created_at, updated_at)` with a self-referencing
+    `parent_id -> folders(id) ON DELETE RESTRICT`, a check preventing self-parenting and a name
+    length check; index on `parent_id`.
+  - `sessions(id, name, host, port, protocol, username, credential_reference, terminal_type,
+    timeout_seconds, folder_id, created_at, updated_at)` with `folder_id -> folders(id)
+    ON DELETE RESTRICT`, check constraints for name/host/port/terminal type/timeout, a unique
+    case-insensitive index on `name` (`COLLATE NOCASE`) and an index on `folder_id`. `protocol`
+    is constrained to `telnet` for now.
+  - `settings(key, value, updated_at)` for persisted application preferences.
+- No SQL is exposed over IPC. Repositories use parameter binding only.
+- Folder deletion uses a transaction that first promotes the deleted folder's direct child
+  folders and sessions to the deleted folder's parent (or root), then deletes the folder. The
+  command returns `FolderDeleteResult` with moved folder/session IDs and the new parent so the
+  frontend can update locally; descendants keep their relationships. Cycle checks prevent a
+  folder from being moved into its own subtree.
+- Session names are globally unique case-insensitively; duplicates are rejected with a typed
+  `conflict` error. The duplicate action in the UI proposes `Name (copy)`, `Name (copy 2)`, etc.
+
+#### Credential handling
+
+- Passwords are never persisted in SQLite, localStorage, sessionStorage, logs or error messages.
+  `sessions.credential_reference` contains only a non-sensitive UUID-based lookup key
+  (`session:<sessionId>:<uuid>`); `credential_reference` is skipped during serialization and the
+  frontend receives only `hasCredential: boolean`.
+- `OsCredentialStore` stores secrets through the `keyring` crate (service name
+  `org.kordexa.desktop`): Secret Service on Linux, Windows Credential Manager and macOS Keychain.
+  `CredentialStore` abstracts it so tests use an in-memory implementation.
+- Create/update flows in `KordexaService` write the new secret to the OS store before updating
+  SQLite. If the database write fails, the newly written secret is deleted. On successful
+  rotation or removal, the old secret is deleted. Deleting a session removes its secret after
+  the row is deleted.
+- Missing credential-store availability is reported as a typed `credential` error with a clear
+  message (“Kordexa will not store passwords in plain text”). There is deliberately no plaintext
+  fallback file or column. Sessions without passwords work when no keyring is available.
+- `set_session_credential` and `delete_session_credential` are also exposed as explicit typed
+  commands, alongside optional `password` / `clearCredential` fields on session create/update.
+
+#### Tauri commands
+
+| Command | Input | Output |
+| --- | --- | --- |
+| `app_info` | none | `{ name, version, tagline }` |
+| `list_sessions` | none | `Session[]` |
+| `create_session` | `input: SessionInput` | `Session` |
+| `update_session` | `id`, `input: SessionInput` | `Session` |
+| `delete_session` | `id` | `()` |
+| `move_session` | `id`, `folderId: string \| null` | `Session` |
+| `list_folders` | none | `Folder[]` |
+| `create_folder` | `input: FolderInput` | `Folder` |
+| `update_folder` | `id`, `input: FolderInput` | `Folder` |
+| `delete_folder` | `folderId` | `{ deletedFolderId, movedFolderIds, movedSessionIds, newParentId }` |
+| `get_app_settings` | none | `{ theme, terminalFontSize }` |
+| `update_app_settings` | `patch: AppSettingsPatch` | `{ theme, terminalFontSize }` |
+| `set_session_credential` | `input: { sessionId, secret }` | `Session` |
+| `delete_session_credential` | `sessionId` | `()` |
+
+All commands return `Result<T, AppError>` serialized as `{ code, message }` with codes
+`validation`, `not_found`, `conflict`, `database` or `credential`. Inputs are validated in Rust
+(names/host trimming and control-character checks, port 1–65535, timeout 1–3600, font size
+11–20, theme `dark`/`light`, password non-empty and ≤1024 chars, folder references and cycles).
+Secrets are redacted from `Debug` output and never included in error messages.
+
+## 3. Planned modules (not yet implemented)
+
+The directory layout below is reserved for upcoming milestones. Empty placeholder modules are
+intentionally avoided; each module is added with real behaviour and tests.
+
+### `telnet/` (Milestone 4)
+
+- Async TCP connection using Tokio with connect and idle timeouts.
+- Telnet state machine: IAC escaping, WILL/WONT/DO/DONT negotiation, subnegotiation (NAWS for
+  window size, terminal type), and filtering of control sequences before terminal output.
+- One independent connection task per session with cancellation on tab close/disconnect and
+  clean task teardown on application exit.
+- Connect saved sessions (including resolving stored credentials through the service) to their
+  tabs, replacing the local “Not connected” screen with live terminal output.
+- Protocol abstraction so SSH/serial can be added later without changing session management.
+
+### `terminal/` and `search/` (Milestone 5)
+
+- Backend-assisted output capture where needed for transient search buffers, bounded and
+  cleaned up when sessions close.
+- Extend the existing universal search component (`TerminalSearch`) and handle-based search
+  architecture from active-terminal xterm buffer search to captured output across sessions.
+- Arbitrary text matching for any query string, using xterm.js search APIs for highlighting and
+  navigation; designed for later cross-session search, regex and saved history without adding
+  type-specific (MAC/serial/IP) logic.
+
+## 4. Security boundaries
+
+- The WebView cannot execute shell commands or access arbitrary files.
+- Command inputs are validated in Rust before use; typed errors never expose secrets or raw SQL.
+- Passwords are written only to the OS credential manager and never to SQLite, logs, error
+  messages or frontend persistence. There is no plaintext fallback.
+- Telnet is inherently unencrypted; the UI surfaces this explicitly. No network connection is
+  currently created by the application.
+- Release builds use the strict production CSP. `connect-src` is limited to the app and Tauri
+  IPC.
+
+## 5. Cross-platform considerations
+
+- Persistence and validation use Rust + SQLite and avoid Linux-specific assumptions. The OS
+  credential store is selected by `keyring` per platform (Secret Service, Credential Manager,
+  Keychain).
+- Browser/WebView differences are handled by Vite build targets and standard web APIs. The
+  browser-only preview lacks SQLite persistence; persistence commands return a clear error.
+- Tauri icons include Windows `.ico`, macOS `.icns` and PNG sets for Linux.
+- Platform-specific integrations (credential store, packaging) sit behind Rust abstractions.

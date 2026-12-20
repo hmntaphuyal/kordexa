@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a reproducible bug in Kordexa
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do **not** include passwords, device credentials, customer data or public-IP/device details you are not permitted to share.
+        For security vulnerabilities, use private vulnerability reporting instead of a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Kordexa version / commit
+      placeholder: "0.1.0 or commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - Windows
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Desktop environment / display server
+      placeholder: "e.g. GNOME 48, Wayland or X11"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, reproducible steps (redact sensitive hostnames and credentials).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove secrets, passwords, customer identifiers and private addresses before pasting.
+      render: shell

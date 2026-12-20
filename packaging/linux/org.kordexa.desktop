@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Kordexa
+GenericName=Network Terminal
+Comment=Lightweight terminal emulator and network management application
+Exec=kordexa %U
+Icon=kordexa
+Terminal=false
+Categories=Development;Network;Utility;
+StartupNotify=true
+StartupWMClass=kordexa
+Keywords=telnet;terminal;network;isp;olt;router;securecrt;

@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest a feature or workflow improvement for Kordexa
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow need
+      description: What network-engineering task or usability problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behaviour you would like. Keep protocol/search features generic where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Session Manager
+        - Terminal experience
+        - Telnet / networking
+        - Universal search
+        - Themes / UI
+        - Packaging / release
+        - Documentation
+        - Other
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues before opening this request.
+          required: true
+        - label: This request does not include confidential credentials, customer data or device addresses.
+          required: true

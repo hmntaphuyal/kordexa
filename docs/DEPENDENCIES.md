@@ -1,0 +1,49 @@
+# Dependencies and Licences
+
+Kordexa is licensed under Apache-2.0. Third-party dependencies remain under their own licences.
+This table lists the direct dependencies and major runtime components. Lockfiles
+(`package-lock.json`, `src-tauri/Cargo.lock`) are the source of truth for exact resolved versions
+and transitive dependencies.
+
+## Frontend / build tooling (npm)
+
+| Dependency | Purpose | Licence |
+| --- | --- | --- |
+| `react`, `react-dom` | UI runtime | MIT |
+| `@xterm/xterm` | Terminal emulator core | MIT |
+| `@xterm/addon-fit` | Resize terminal to container | MIT |
+| `@xterm/addon-search` | Active-terminal search and future captured-output search | MIT |
+| `@xterm/addon-unicode11` | Unicode 11 character width rules | MIT |
+| `@tauri-apps/api` | Frontend IPC / window API | MIT OR Apache-2.0 |
+| `vite` | Frontend dev server and bundler | MIT |
+| `@vitejs/plugin-react` | React support for Vite | MIT |
+| `typescript` | Type checking | Apache-2.0 |
+| `@tauri-apps/cli` | Tauri build/dev CLI (dev dependency) | MIT OR Apache-2.0 |
+| `@types/react`, `@types/react-dom`, `@types/node` | TypeScript type definitions (dev) | MIT |
+
+## Backend (Rust crates)
+
+| Crate | Purpose | Licence |
+| --- | --- | --- |
+| `tauri` | Desktop application framework | MIT OR Apache-2.0 |
+| `tauri-build` | Tauri build script helpers | MIT OR Apache-2.0 |
+| `serde` | Serialization for typed commands | MIT OR Apache-2.0 |
+| `rusqlite` (`bundled`) | SQLite persistence via bundled SQLite | MIT |
+| `keyring` | OS credential manager integration (Secret Service, Credential Manager, Keychain) | MIT OR Apache-2.0 |
+| `thiserror` | Typed application error definitions | MIT OR Apache-2.0 |
+| `uuid` (`v4`) | Session/folder IDs and credential references | Apache-2.0 OR MIT |
+| `tempfile` (dev only) | Temporary database files in Rust tests | MIT OR Apache-2.0 |
+| `serde_json` (dev only) | JSON assertions in Rust tests | MIT OR Apache-2.0 |
+
+Major runtime libraries linked through Tauri on Linux include GTK 3 (LGPL-2.1+), WebKitGTK
+(LGPL-2.1+ / BSD-style), libsoup 3 (LGPL-2.1+), and JavaScriptCoreGTK (LGPL-2.1+ / BSD-style).
+They are dynamically linked system libraries and are not redistributed in the source repository.
+
+Milestone 4 network dependencies (Tokio and Telnet-related crates) will be documented here when
+introduced, including their licences and security rationale.
+
+## Branding assets
+
+`public/assets/branding/kordexa-dark-bg.svg`, `kordexa-light-bg.svg` and `kordexa-icon.svg` are
+original Kordexa project assets supplied for the product and covered by the project's Apache-2.0
+licence. Generated application icons in `src-tauri/icons/` are derived from `kordexa-icon.svg`.

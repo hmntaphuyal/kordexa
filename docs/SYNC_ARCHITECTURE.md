@@ -1,0 +1,74 @@
+# Kordexa Global Configuration Sync — Architecture & Package Spec
+
+## Overview
+
+Kordexa Sync is a **serverless-first, manual-sync-by-default** configuration synchronization
+system designed for ISPs, NOC teams, and distributed network engineers without requiring an
+organization's own central configuration server.
+
+## Core Design Principles
+
+1. **No mandatory central server** — authorized peers communicate directly and any eligible peer
+   holding a complete, verified version can act as a **Temporary Host** when the Owner is offline.
+2. **Manual synchronization by default** — publishing (`Publish / Sync Now`) and applying updates
+   are explicit user actions; changes are never silently pushed or overwritten.
+3. **Personal vs. shared isolation** — `sessions.scope` and `folders.scope` separate `'personal'`
+   from `'shared'` records. Sync operations never modify or delete personal sessions.
+4. **Explicit deletion tombstones** — missing records never imply deletion. Deletions are recorded
+   in `sync_tombstones` and applied only to matching shared records.
+5. **No plaintext secrets** — passwords, private keys, tokens, and group signing secrets live only
+   in the OS keyring (`CredentialStore`). SQLite stores only references and fingerprints.
+6. **Per-TACACS Credential Sync Control** — each `tacacs_credentials` entry has a `sync_enabled`
+   flag (default `true`/checked). Entries with `sync_enabled = false` remain usable locally for
+   login/autofill, but are strictly excluded in the Rust backend from peer sync, full exports,
+   incremental exports, and offline import/export.
+
+## Layer Separation
+
+| Layer | Module |
+| --- | --- |
+| UI | `src/components/sync/SyncPanel.tsx`, `src/components/sync/TacacsDialog.tsx` |
+| Tauri IPC Commands | `src-tauri/src/commands/sync.rs`, `src-tauri/src/commands/tacacs.rs` |
+| Core Sync Service | `src-tauri/src/sync/mod.rs` |
+| RBAC Authorization | `src-tauri/src/sync/permissions.rs` |
+| Portable Package Engine | `src-tauri/src/sync/package.rs` |
+| Cryptography | `src-tauri/src/sync/crypto.rs` |
+| Peer Transport (replaceable) | `src-tauri/src/sync/transport.rs` |
+| Persistence | `src-tauri/src/database/migrations/003_tacacs_and_sync.sql` |
+
+## Portable Package Format (`kordexa-sync-package`, schema v1)
+
+SQLite database files are never copied or shared directly. Packages are versioned JSON envelopes:
+
+- `payload`: `format`, `schemaVersion` (`1`), `groupId`, `groupName`, `versionId`,
+  `versionNumber`, `parentVersionId`, `incremental`, `publisherMemberId`, `publisherDeviceId`,
+  `keyVersion`, `summary`, `createdAt`, `folders`, `sessions`, `tacacsCredentials` (only
+  `syncEnabled: true`, no passwords), `tombstones`, `manifest`.
+- `integrityHash`: SHA-256 hex digest of canonical JSON payload.
+- `signatureHex`: HMAC-SHA256 signature derived via HKDF-SHA256 (`package-signing:v<key_version>`).
+
+Validation rejects wrong format/schema, wrong group ID, duplicate IDs, non-syncable TACACS entries,
+integrity hash mismatches, and invalid signatures.
+
+## Roles & Backend Authorization
+
+Enforced in Rust (`src-tauri/src/sync/permissions.rs`):
+
+- **Owner** — full authority, permanent ownership, publish, approve/revoke, transfer, rotate keys,
+  pause/resume, restore versions, delete group.
+- **Admin** — edit shared, host, download, view audit (plus explicitly delegated permissions).
+- **Editor** — edit shared, host, download, view audit (publish only if allowed).
+- **Viewer** — download verified published versions only.
+- **Temporary Host** — download & redistribute verified published versions; cannot publish,
+  approve members, or become Owner.
+
+## Security Model & Known Limitations
+
+- Current build uses offline-cached maintained RustCrypto crates: `getrandom`, `sha2`, `hkdf`,
+  `hmac`. Group secrets are stored exclusively in the OS keyring.
+- **Planned upgrades (when online crates are added):**
+  - Replace symmetric HMAC-SHA256 package signing with asymmetric per-device **Ed25519**
+    signatures so Temporary Hosts cannot hold a shared signing key.
+  - Wrap P2P TCP transport with **TLS 1.3** / Noise encryption in transit.
+  - Add optional Internet discovery, NAT traversal, and relay services behind `PeerTransport`.
+  - **VPN integration** is intentionally postponed as a future transport module.
