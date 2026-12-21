@@ -67,8 +67,12 @@ for (const [file, value] of Object.entries(versions)) {
 }
 
 const tagIndex = process.argv.indexOf('--tag');
-const rawTag =
-  tagIndex >= 0 ? process.argv[tagIndex + 1] : process.env.GITHUB_REF_NAME || undefined;
+// Only infer a release tag from GitHub Actions metadata when the workflow is
+// actually running for a tag. GITHUB_REF_NAME is also set to the branch name
+// on branch pushes and pull requests.
+const inferredTag =
+  process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : undefined;
+const rawTag = tagIndex >= 0 ? process.argv[tagIndex + 1] : inferredTag;
 if (rawTag) {
   const normalizedTag = rawTag.replace(/^v/, '');
   if (!/^v?\d+\.\d+\.\d+/.test(rawTag)) {

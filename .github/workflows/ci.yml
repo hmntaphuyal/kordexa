@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -25,7 +27,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node scripts/check-versions.mjs
+      - name: Verify release metadata
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            node scripts/check-versions.mjs --tag "${GITHUB_REF_NAME}"
+          else
+            node scripts/check-versions.mjs
+          fi
 
   frontend:
     name: Frontend (lint + typecheck + build)
