@@ -29,6 +29,7 @@ interface TerminalWorkspaceProps {
   onCloseFind: () => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
+  onCloseTabs: (tabIds: string[]) => void;
   onReorderTab: (tabId: string, targetId: string) => void;
   onNewSession: () => void;
   onConnectTab: (tabId: string) => void;
@@ -84,6 +85,7 @@ export function TerminalWorkspace({
   onCloseFind,
   onSelectTab,
   onCloseTab,
+  onCloseTabs,
   onReorderTab,
   onNewSession,
   onConnectTab,
@@ -92,6 +94,7 @@ export function TerminalWorkspace({
   onActiveSizeChange,
 }: TerminalWorkspaceProps) {
   const handlesRef = useRef<Map<string, TerminalHandle>>(new Map());
+  const pendingOutputRef = useRef<Map<string, Uint8Array[]>>(new Map());
   const activeTabIdRef = useRef<string | null>(activeTabId);
   const tabsRef = useRef(tabs);
   const onConnectionStateRef = useRef(onConnectionState);
@@ -105,6 +108,13 @@ export function TerminalWorkspace({
 
   const registerHandle = useCallback((tabId: string, handle: TerminalHandle) => {
     handlesRef.current.set(tabId, handle);
+    const pending = pendingOutputRef.current.get(tabId);
+    if (pending) {
+      pendingOutputRef.current.delete(tabId);
+      for (const chunk of pending) {
+        handle.terminal.write(chunk);
+      }
+    }
     if (activeTabIdRef.current === tabId) {
       setActiveHandle(handle);
     }
@@ -112,6 +122,7 @@ export function TerminalWorkspace({
 
   const unregisterHandle = useCallback((tabId: string) => {
     handlesRef.current.delete(tabId);
+    pendingOutputRef.current.delete(tabId);
     if (activeTabIdRef.current === tabId) {
       setActiveHandle(null);
     }
@@ -182,12 +193,22 @@ export function TerminalWorkspace({
         if (!tab) {
           return;
         }
+        const bytes = decodeBase64(payload.data);
         const handle = handlesRef.current.get(tab.id);
         if (!handle) {
+          // The connection can deliver its first prompt before React mounts
+          // the terminal view. Buffer a bounded amount so the initial login
+          // output is not lost.
+          const pending = pendingOutputRef.current.get(tab.id) ?? [];
+          const pendingBytes = pending.reduce((total, chunk) => total + chunk.length, 0);
+          if (pendingBytes + bytes.length <= 128 * 1024) {
+            pending.push(bytes);
+            pendingOutputRef.current.set(tab.id, pending);
+          }
           return;
         }
         // Write network bytes straight into xterm without React state updates.
-        handle.terminal.write(decodeBase64(payload.data));
+        handle.terminal.write(bytes);
         return;
       }
       onConnectionStateRef.current(payload);
@@ -221,6 +242,7 @@ export function TerminalWorkspace({
         activeTabId={activeTabId}
         onSelect={onSelectTab}
         onClose={onCloseTab}
+        onCloseTabs={onCloseTabs}
         onReorder={onReorderTab}
         onNew={onNewSession}
       />

@@ -59,6 +59,16 @@ First public pre-1.0 release, consolidating Milestones 1–12.
 - Saved sessions and Quick Connect submissions now connect automatically; removed the blocking
   Telnet confirmation dialog in favour of the persistent warning.
 - Added direct toolbar **Reconnect**, enabled alongside **Connect** when applicable.
+- Terminal banner now shows only the session identity fields and updates its **Status** in place
+  (persistent DOM header) instead of writing status separators into the terminal stream, so device
+  login prompts and output are never interleaved or corrupted.
+- Terminal tabs now have a right-click menu with **Close selected tab**, **Close all disconnected
+  tabs** and **Close all tabs**.
+- Detect remote/idle session drops (including TCP keepalive for silent link loss), render
+  disconnected/errored tabs muted, and reconnect in the same tab when **Enter** is pressed on a
+  disconnected tab.
+- Buffer terminal output that arrives before the terminal view mounts so initial login banners and
+  prompts are not dropped on fast connections.
 - Added whole-interface display scale (75–175%), keyboard shortcuts, theme overrides, improved
   focus/accessibility and consolidated CSS-variable theming.
 - Replaced sample/preview session data with real SQLite-backed sessions and removed fake output.

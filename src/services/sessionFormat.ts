@@ -15,7 +15,10 @@ export function formatProtocol(protocol: string): string {
   }
 }
 
-export function connectionStatusLabel(status: ConnectionStatus): string {
+export function connectionStatusLabel(
+  status: ConnectionStatus,
+  wasConnectedOrDisconnected = false,
+): string {
   switch (status) {
     case 'connected':
       return 'Connected';
@@ -24,6 +27,6 @@ export function connectionStatusLabel(status: ConnectionStatus): string {
     case 'error':
       return 'Connection error';
     default:
-      return 'Not connected';
+      return wasConnectedOrDisconnected ? 'Disconnected' : 'Not connected';
   }
 }

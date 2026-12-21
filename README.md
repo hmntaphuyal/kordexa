@@ -32,7 +32,9 @@ and [docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
   persisted window geometry and a restrictive capability allow-list.
 - **Real asynchronous Telnet engine** (Tokio + `futures-util`): RFC-style Telnet negotiation
   (IAC, ECHO, SGA, NAWS, terminal type), configurable connect timeout, clean disconnect,
-  reconnect, remote-close handling and bounded output delivery over Tauri events.
+  reconnect, remote-close/idle-timeout detection with TCP keepalive, muted disconnected tabs,
+  Enter-to-reconnect in the same tab, tab context menu (close selected / disconnected / all), and
+  bounded output delivery over Tauri events.
 - **Direct connections**: opening a saved session, submitting Quick Connect or clicking
   **Reconnect** connects immediately. A persistent, non-blocking unencrypted-Telnet warning stays
   visible in the status bar and terminal screen. Credentials and terminal traffic are never

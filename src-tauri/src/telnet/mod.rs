@@ -393,6 +393,22 @@ fn emit_state(
     });
 }
 
+/// Enables bounded TCP keepalive probes so silently dropped idle links (for
+/// example OLT sessions expired behind NAT or a dead VPN path) eventually
+/// surface as a disconnected terminal instead of appearing connected forever.
+fn configure_keepalive(stream: &TcpStream) {
+    let socket = socket2::SockRef::from(stream);
+    let keepalive = socket2::TcpKeepalive::new()
+        .with_time(Duration::from_secs(60))
+        .with_interval(Duration::from_secs(15))
+        .with_retries(3);
+    if let Err(error) = socket.set_tcp_keepalive(&keepalive) {
+        // Keepalive tuning is best-effort; the connection still works with
+        // the OS default if a platform rejects a parameter.
+        let _ = error;
+    }
+}
+
 fn friendly_connect_error(error: &std::io::Error, host: &str, port: u16) -> String {
     match error.kind() {
         std::io::ErrorKind::ConnectionRefused => format!(
@@ -518,6 +534,7 @@ async fn connect_and_stream(
     };
 
     let _ = stream.set_nodelay(true);
+    configure_keepalive(&stream);
     let remote_address = stream.peer_addr().ok().map(|address| address.to_string());
     emit_state(
         sink,
@@ -615,6 +632,13 @@ async fn connect_and_stream(
                         }
                     }
                     Err(error) => {
+                        if error.kind() == std::io::ErrorKind::TimedOut {
+                            return TerminalOutcome {
+                                status: "disconnected",
+                                message: "The connection timed out.".to_string(),
+                                remote_address,
+                            };
+                        }
                         return TerminalOutcome {
                             status: "error",
                             message: format!("The connection was lost: {error}"),

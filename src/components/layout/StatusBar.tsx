@@ -20,7 +20,7 @@ export function StatusBar({ info, activeTab, terminalSize, onOpenAbout }: Status
   const status = activeTab ? (supported ? activeTab.status : 'unsupported') : 'disconnected';
   const statusText = activeTab
     ? supported
-      ? connectionStatusLabel(activeTab.status)
+      ? connectionStatusLabel(activeTab.status, Boolean(activeTab.statusMessage))
       : 'Unsupported protocol'
     : 'Not connected';
   const protocolText = activeTab ? formatProtocol(activeTab.protocol) : 'Telnet';

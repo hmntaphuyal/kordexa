@@ -121,7 +121,7 @@ export default function App() {
     updateTab,
     syncSessions,
     selectTab,
-    closeTab,
+    closeTabs,
     reorderTab,
   } = useTerminalTabs();
   const tabsRef = useRef(tabs);
@@ -341,16 +341,31 @@ export default function App() {
     void telnetDisconnect(tab.connectionId).catch(() => undefined);
   }, []);
 
+  const handleCloseTabs = useCallback(
+    (tabIds: string[]) => {
+      if (tabIds.length === 0) {
+        return;
+      }
+      const closingIds = new Set(tabIds);
+      for (const tab of tabsRef.current) {
+        if (!closingIds.has(tab.id)) {
+          continue;
+        }
+        if (tab.connectionId) {
+          void telnetDisconnect(tab.connectionId).catch(() => undefined);
+        }
+        temporaryDraftsRef.current.delete(tab.id);
+      }
+      closeTabs(tabIds);
+    },
+    [closeTabs],
+  );
+
   const handleCloseTab = useCallback(
     (tabId: string) => {
-      const tab = tabsRef.current.find((item) => item.id === tabId);
-      if (tab?.connectionId) {
-        void telnetDisconnect(tab.connectionId).catch(() => undefined);
-      }
-      temporaryDraftsRef.current.delete(tabId);
-      closeTab(tabId);
+      handleCloseTabs([tabId]);
     },
-    [closeTab],
+    [handleCloseTabs],
   );
 
   const handleConnectionState = useCallback(
@@ -767,6 +782,7 @@ export default function App() {
           onCloseFind={() => setFindOpen(false)}
           onSelectTab={selectTab}
           onCloseTab={handleCloseTab}
+          onCloseTabs={handleCloseTabs}
           onReorderTab={reorderTab}
           onNewSession={requestNewSession}
           onConnectTab={handleConnectTab}

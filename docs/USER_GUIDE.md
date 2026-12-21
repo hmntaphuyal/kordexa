@@ -4,9 +4,15 @@
 
 1. Click **New session** (`+`) in the Session Manager or header to save a Telnet device.
 2. Click a session to open its tab and connect automatically — no confirmation dialog is shown.
+   The terminal banner shows the session, target, protocol and live connection status.
 3. Use **Reconnect** in the terminal toolbar (or **Session → Reconnect** / `Shift+C` when
    disconnected) to reconnect immediately without a dialog.
-4. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
+4. If a device times out or drops an idle session, the tab turns gray and its status changes to
+   **Disconnected**. Select the tab and press **Enter** (or click **Reconnect**) to open a new
+   connection in that same tab.
+5. Right-click a terminal tab for **Close selected tab**, **Close all disconnected tabs** and
+   **Close all tabs**.
+6. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
 
 
 ## Display Scale, Theme & Keyboard Shortcuts

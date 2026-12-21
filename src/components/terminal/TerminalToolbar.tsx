@@ -26,7 +26,9 @@ export function TerminalToolbar({
 
   let statusText = 'No active terminal';
   if (activeTab) {
-    statusText = supported ? connectionStatusLabel(status) : 'Unsupported protocol';
+    statusText = supported
+      ? connectionStatusLabel(status, Boolean(activeTab.statusMessage))
+      : 'Unsupported protocol';
   }
 
   return (

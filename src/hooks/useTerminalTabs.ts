@@ -18,6 +18,7 @@ export interface UseTerminalTabsResult {
   syncSessions: (sessions: SavedSession[]) => void;
   selectTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
+  closeTabs: (tabIds: string[]) => void;
   reorderTab: (tabId: string, targetId: string) => void;
 }
 
@@ -170,23 +171,42 @@ export function useTerminalTabs(): UseTerminalTabsResult {
     );
   }, []);
 
-  const closeTab = useCallback((tabId: string) => {
+  const closeTabs = useCallback((tabIds: string[]) => {
+    if (tabIds.length === 0) {
+      return;
+    }
+    const closingIds = new Set(tabIds);
     setState((current) => {
-      const closingIndex = current.tabs.findIndex((tab) => tab.id === tabId);
-      if (closingIndex === -1) {
+      if (!current.tabs.some((tab) => closingIds.has(tab.id))) {
         return current;
       }
-
-      const tabs = current.tabs.filter((tab) => tab.id !== tabId);
-      if (current.activeTabId !== tabId) {
-        return { tabs, activeTabId: current.activeTabId };
+      const activeIndex = current.tabs.findIndex((tab) => tab.id === current.activeTabId);
+      const tabs = current.tabs.filter((tab) => !closingIds.has(tab.id));
+      let activeTabId = current.activeTabId;
+      if (!activeTabId || closingIds.has(activeTabId)) {
+        const after = current.tabs
+          .slice(activeIndex + 1)
+          .find((tab) => !closingIds.has(tab.id));
+        let before: TerminalTab | undefined;
+        for (let index = activeIndex - 1; index >= 0; index -= 1) {
+          const candidate = current.tabs[index];
+          if (candidate && !closingIds.has(candidate.id)) {
+            before = candidate;
+            break;
+          }
+        }
+        activeTabId = (after ?? before ?? tabs[0])?.id ?? null;
       }
-
-      const fallbackIndex = Math.min(closingIndex, tabs.length - 1);
-      const fallback = fallbackIndex >= 0 ? tabs[fallbackIndex] : undefined;
-      return { tabs, activeTabId: fallback ? fallback.id : null };
+      return { tabs, activeTabId };
     });
   }, []);
+
+  const closeTab = useCallback(
+    (tabId: string) => {
+      closeTabs([tabId]);
+    },
+    [closeTabs],
+  );
 
   const reorderTab = useCallback((tabId: string, targetId: string) => {
     if (tabId === targetId) {
@@ -220,6 +240,7 @@ export function useTerminalTabs(): UseTerminalTabsResult {
     syncSessions,
     selectTab,
     closeTab,
+    closeTabs,
     reorderTab,
   };
 }

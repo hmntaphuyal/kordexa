@@ -86,6 +86,16 @@
   color: var(--color-text-primary);
 }
 
+/* Timed-out, closed or failed sessions are visually muted. */
+.terminal-tab--disconnected .terminal-tab__select,
+.terminal-tab--disconnected.terminal-tab--active .terminal-tab__select {
+  color: var(--color-text-muted);
+}
+
+.terminal-tab--disconnected .terminal-tab__title {
+  opacity: 0.72;
+}
+
 .terminal-tab__dot {
   flex: none;
   width: 6px;

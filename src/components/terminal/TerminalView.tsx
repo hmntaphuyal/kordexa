@@ -6,9 +6,9 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Terminal } from '@xterm/xterm';
 
 import { readTerminalTheme } from '../../terminal/terminalTheme';
-import { buildSessionScreen } from '../../terminal/sessionScreen';
 import type { TerminalHandle, TerminalTab } from '../../types/terminal';
 import type { Theme } from '../../types/theme';
+import { TerminalBanner } from './TerminalBanner';
 
 interface TerminalViewProps {
   tab: TerminalTab;
@@ -25,22 +25,6 @@ interface TerminalViewProps {
 
 export const TERMINAL_FONT_FAMILY =
   "'JetBrains Mono', 'Cascadia Mono', 'Fira Code', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
-
-function sanitizeStatusMessage(message: string): string {
-  return message.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-}
-
-function statusLine(status: TerminalTab['status'], message: string): string {
-  const color =
-    status === 'error'
-      ? '\u001b[31m'
-      : status === 'connected'
-        ? '\u001b[32m'
-        : status === 'connecting'
-          ? '\u001b[36m'
-          : '\u001b[33m';
-  return `\r\n\u001b[2m── Kordexa ──\u001b[0m ${color}${sanitizeStatusMessage(message)}\u001b[0m\r\n`;
-}
 
 /**
  * Imperative xterm.js wrapper. Output and buffers stay outside React state;
@@ -63,10 +47,8 @@ export function TerminalView({
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<() => void>(() => undefined);
   const initialTabRef = useRef(tab);
-  const initialVersionRef = useRef(version);
   const fontSizeRef = useRef(fontSize);
   const callbacksRef = useRef({ onReady, onDispose, onInput, onResize, onReconnect });
-  const lastStatusRef = useRef({ status: tab.status, message: tab.statusMessage });
   const connectedRef = useRef(false);
   const tabStateRef = useRef({ status: tab.status, supported: tab.supported, isActive });
 
@@ -109,8 +91,6 @@ export function TerminalView({
     terminalRef.current = terminal;
 
     const tabInfo = initialTabRef.current;
-    terminal.write(buildSessionScreen(tabInfo, initialVersionRef.current));
-
     let frameId = 0;
     let disposed = false;
 
@@ -180,8 +160,10 @@ export function TerminalView({
     };
     host.addEventListener('contextmenu', handleContextMenu);
 
-    // Press Enter on a disconnected/errored tab to reconnect immediately.
-    const handleKeyDown = (event: KeyboardEvent) => {
+    // Press Enter on a disconnected/errored tab to reconnect immediately in
+    // the same tab. The custom xterm handler also works while stdin is
+    // disabled/read-only after the remote device drops an idle session.
+    terminal.attachCustomKeyEventHandler((event) => {
       if (
         event.key !== 'Enter' ||
         event.ctrlKey ||
@@ -189,7 +171,7 @@ export function TerminalView({
         event.metaKey ||
         event.shiftKey
       ) {
-        return;
+        return true;
       }
       const current = tabStateRef.current;
       if (
@@ -197,13 +179,15 @@ export function TerminalView({
         !current.supported ||
         (current.status !== 'disconnected' && current.status !== 'error')
       ) {
-        return;
+        return true;
       }
-      event.preventDefault();
-      event.stopPropagation();
-      callbacksRef.current.onReconnect(tabInfo.id);
-    };
-    host.addEventListener('keydown', handleKeyDown, true);
+      if (event.type === 'keydown' && !event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
+        callbacksRef.current.onReconnect(tabInfo.id);
+      }
+      return false;
+    });
 
     callbacksRef.current.onReady(tabInfo.id, {
       terminal,
@@ -224,7 +208,6 @@ export function TerminalView({
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       host.removeEventListener('contextmenu', handleContextMenu);
-      host.removeEventListener('keydown', handleKeyDown, true);
       selectionDisposable.dispose();
       inputDisposable.dispose();
       resizeDisposable.dispose();
@@ -270,37 +253,12 @@ export function TerminalView({
   }, [tab.status]);
 
   useEffect(() => {
-    const terminal = terminalRef.current;
-    const previous = lastStatusRef.current;
-    if (!terminal) {
-      lastStatusRef.current = { status: tab.status, message: tab.statusMessage };
-      return;
-    }
-    if (previous.status === tab.status && previous.message === tab.statusMessage) {
-      return;
-    }
-    lastStatusRef.current = { status: tab.status, message: tab.statusMessage };
-    if (tab.statusMessage) {
-      terminal.write(statusLine(tab.status, tab.statusMessage));
-    }
-    if (tab.supported && (tab.status === 'disconnected' || tab.status === 'error')) {
-      terminal.write('\u001b[2mPress Enter to reconnect...\u001b[0m\r\n');
-    }
-  }, [tab.status, tab.statusMessage, tab.supported]);
-
-  useEffect(() => {
     connectedRef.current = tab.status === 'connected';
   }, [tab.status]);
 
-  useEffect(
-    () => () => {
-      callbacksRef.current.onDispose(initialTabRef.current.id);
-    },
-    [],
-  );
-
   return (
     <div className="terminal-view" role="region" aria-label={`${tab.title} terminal`}>
+      <TerminalBanner tab={tab} version={version} />
       <div className="terminal-view__host" ref={hostRef} />
     </div>
   );
