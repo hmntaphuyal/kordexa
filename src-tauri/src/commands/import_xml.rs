@@ -123,8 +123,8 @@ fn parse_securecrt_sessions(xml: &str) -> Result<Vec<ParsedSession>, AppError> {
         rest = &rest[gt + 1..];
 
         let trimmed = raw_tag.trim();
-        if trimmed.starts_with('/') {
-            let tag_name = trimmed[1..].trim();
+        if let Some(stripped) = trimmed.strip_prefix('/') {
+            let tag_name = stripped.trim();
             if tag_name == "key" && in_sessions {
                 if let Some((name, fields)) = stack.pop() {
                     if stack.len() == sessions_depth {
@@ -412,7 +412,10 @@ mod tests {
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].name, "Core-OLT-1");
         assert_eq!(sessions[0].folder_path, vec!["OLTs & Core"]);
-        assert_eq!(sessions[0].fields.get("Hostname").map(String::as_str), Some("10.10.10.1"));
+        assert_eq!(
+            sessions[0].fields.get("Hostname").map(String::as_str),
+            Some("10.10.10.1")
+        );
         assert!(!sessions[0].fields.contains_key("Password V2"));
     }
 }

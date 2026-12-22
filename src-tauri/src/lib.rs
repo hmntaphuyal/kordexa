@@ -21,7 +21,6 @@ use commands::{
     app_info::app_info,
     clipboard::{clipboard_read_text, clipboard_write_text},
     credentials::{delete_session_credential, set_session_credential},
-    import_xml::import_sessions_xml,
     data_management::{
         data_management_clear_sessions_and_folders, data_management_delete_all_folders,
         data_management_delete_all_sessions, data_management_delete_empty_folders,
@@ -30,6 +29,7 @@ use commands::{
         data_management_restore_backup,
     },
     folders::{create_folder, delete_folder, list_folders, update_folder},
+    import_xml::import_sessions_xml,
     sessions::{create_session, delete_session, list_sessions, move_session, update_session},
     settings::{get_app_settings, update_app_settings},
     sync::{
