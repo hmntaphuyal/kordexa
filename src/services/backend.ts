@@ -2,6 +2,15 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 
 import type { AppInfo } from '../types/app';
 import type {
+  BackupResult,
+  BulkOperationResult,
+  DataManagementOverview,
+  ResetApplicationDataInput,
+  ResetResult,
+  RestoreBackupInput,
+  RestoreResult,
+} from '../types/dataManagement';
+import type {
   FolderDeleteResult,
   FolderDraft,
   SavedSession,
@@ -439,4 +448,58 @@ export async function syncAddPeer(
 ): Promise<SyncPeerRecord> {
   requireDesktopBackend();
   return invoke<SyncPeerRecord>('sync_add_peer', { groupId, address, port });
+}
+
+// --- Data Management ---
+
+export async function getDataManagementOverview(): Promise<DataManagementOverview> {
+  requireDesktopBackend();
+  return invoke<DataManagementOverview>('data_management_overview');
+}
+
+export async function openDataFolder(): Promise<void> {
+  requireDesktopBackend();
+  await invoke('data_management_open_data_folder');
+}
+
+export async function exportDataBackup(): Promise<BackupResult | null> {
+  requireDesktopBackend();
+  return invoke<BackupResult | null>('data_management_export_backup');
+}
+
+export async function pickRestoreBackupFile(): Promise<string | null> {
+  requireDesktopBackend();
+  return invoke<string | null>('data_management_pick_backup_file');
+}
+
+export async function restoreDataBackup(input: RestoreBackupInput): Promise<RestoreResult> {
+  requireDesktopBackend();
+  return invoke<RestoreResult>('data_management_restore_backup', { input });
+}
+
+export async function deleteAllSessionsBulk(): Promise<BulkOperationResult> {
+  requireDesktopBackend();
+  return invoke<BulkOperationResult>('data_management_delete_all_sessions');
+}
+
+export async function deleteEmptyFolders(): Promise<BulkOperationResult> {
+  requireDesktopBackend();
+  return invoke<BulkOperationResult>('data_management_delete_empty_folders');
+}
+
+export async function deleteAllFoldersBulk(): Promise<BulkOperationResult> {
+  requireDesktopBackend();
+  return invoke<BulkOperationResult>('data_management_delete_all_folders');
+}
+
+export async function clearSessionsAndFolders(): Promise<BulkOperationResult> {
+  requireDesktopBackend();
+  return invoke<BulkOperationResult>('data_management_clear_sessions_and_folders');
+}
+
+export async function resetApplicationData(
+  input: ResetApplicationDataInput,
+): Promise<ResetResult> {
+  requireDesktopBackend();
+  return invoke<ResetResult>('data_management_reset_application_data', { input });
 }

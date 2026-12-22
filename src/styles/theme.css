@@ -46,6 +46,7 @@
   --color-accent-ink: #6cb6ff;
   --color-accent-contrast: #08121f;
   --color-warning: #cca700;
+  --color-success: #4ec9b0;
   --color-danger: #f14c4c;
   --color-status-disconnected: #6b6b6b;
   --color-status-connected: #4c9aff;
@@ -125,6 +126,7 @@
   --color-accent-ink: #005a9e;
   --color-accent-contrast: #ffffff;
   --color-warning: #8a6d00;
+  --color-success: #107c41;
   --color-danger: #c42b1c;
   --color-status-disconnected: #8a8a8a;
   --color-status-connected: #0067c0;

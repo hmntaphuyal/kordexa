@@ -1,6 +1,6 @@
 # Dependency Licence Review
 
-Review date: 2026-12-20 (Kordexa v0.1.0)
+Review date: 2026-12-21 (Kordexa v0.1.0)
 
 This review covers all resolved npm and Rust dependencies at the v0.1.0 locks
 (`package-lock.json`, `src-tauri/Cargo.lock`). It is a licence inventory and compliance assessment,
@@ -11,7 +11,7 @@ not legal advice; maintainers should re-run the checks whenever dependencies cha
 | Ecosystem | Command / source | Result |
 | --- | --- | --- |
 | Frontend | `npm ci` + inspection of `license` fields in `package-lock.json` | 110 package entries with declared licences; none unreviewed |
-| Rust | `cargo metadata --format-version 1` (445 resolved package entries) | All entries declare recognised licences; no missing `license` fields |
+| Rust | `cargo metadata --format-version 1` (456 resolved package entries) | All entries declare recognised licences; no missing `license` fields |
 | Vulnerability data | `npm audit --omit=dev --audit-level=high`; `cargo audit --file src-tauri/Cargo.lock` | See [SECURITY_REVIEW.md](SECURITY_REVIEW.md) |
 
 `package-lock.json` and `src-tauri/Cargo.lock` are committed and are the authoritative resolved
@@ -41,38 +41,38 @@ Direct dependencies: React/React DOM (MIT), xterm.js and its Fit/Search/Unicode1
 
 ## Rust (cargo) summary
 
-Licence expressions across all 445 resolved package entries from `cargo metadata`:
+Licence expressions across all 456 resolved package entries from `cargo metadata`:
 
 | Licence expression | Entries |
 | --- | ---: |
-| MIT OR Apache-2.0 | 202 |
-| MIT | 108 |
-| Apache-2.0 OR MIT | 46 |
+| MIT OR Apache-2.0 | 203 |
+| MIT | 112 |
+| Apache-2.0 OR MIT | 51 |
 | Unicode-3.0 | 18 |
-| Zlib OR Apache-2.0 OR MIT | 15 |
+| Zlib OR Apache-2.0 OR MIT | 16 |
 | MIT/Apache-2.0 | 13 |
-| Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 5 |
 | MPL-2.0 | 5 |
+| Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 5 |
 | Unlicense OR MIT | 4 |
-| Apache-2.0 | 3 |
 | Apache-2.0/MIT | 3 |
+| Apache-2.0 | 3 |
 | BSD-3-Clause | 2 |
+| Zlib | 2 |
+| MIT OR Zlib OR Apache-2.0 | 2 |
 | BSD-3-Clause OR MIT OR Apache-2.0 | 2 |
 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | 2 |
 | MIT OR Apache-2.0 OR Zlib | 2 |
-| MIT OR Zlib OR Apache-2.0 | 2 |
 | Unlicense/MIT | 2 |
-| Zlib | 2 |
-| `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
 | 0BSD OR MIT OR Apache-2.0 | 1 |
-| Apache-2.0 / MIT | 1 |
-| Apache-2.0 AND MIT | 1 |
-| Apache-2.0 WITH LLVM-exception | 1 |
 | BSD-3-Clause AND MIT | 1 |
 | BSD-3-Clause/MIT | 1 |
+| Apache-2.0 AND MIT | 1 |
 | CC0-1.0 OR MIT-0 OR Apache-2.0 | 1 |
+| Apache-2.0 / MIT | 1 |
 | ISC | 1 |
-| **Total** | **445** |
+| Apache-2.0 WITH LLVM-exception | 1 |
+| `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
+| **Total** | **456** |
 
 Every entry has a recognised SPDX-style licence expression. No GPL/AGPL or unlicensed crate was
 found.

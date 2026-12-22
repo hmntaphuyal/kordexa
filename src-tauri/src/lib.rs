@@ -1,5 +1,6 @@
 mod commands;
 mod credentials;
+mod data_management;
 mod database;
 mod error;
 mod models;
@@ -19,6 +20,13 @@ use tauri::Manager;
 use commands::{
     app_info::app_info,
     credentials::{delete_session_credential, set_session_credential},
+    data_management::{
+        data_management_clear_sessions_and_folders, data_management_delete_all_folders,
+        data_management_delete_all_sessions, data_management_delete_empty_folders,
+        data_management_export_backup, data_management_open_data_folder, data_management_overview,
+        data_management_pick_backup_file, data_management_reset_application_data,
+        data_management_restore_backup,
+    },
     folders::{create_folder, delete_folder, list_folders, update_folder},
     sessions::{create_session, delete_session, list_sessions, move_session, update_session},
     settings::{get_app_settings, update_app_settings},
@@ -43,6 +51,8 @@ use telnet::{EventSink, TelnetEvent, TelnetManager};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let database = Database::open(&data_dir.join("kordexa.db"))?;
@@ -75,6 +85,16 @@ pub fn run() {
             update_app_settings,
             set_session_credential,
             delete_session_credential,
+            data_management_overview,
+            data_management_open_data_folder,
+            data_management_export_backup,
+            data_management_pick_backup_file,
+            data_management_restore_backup,
+            data_management_delete_all_sessions,
+            data_management_delete_empty_folders,
+            data_management_delete_all_folders,
+            data_management_clear_sessions_and_folders,
+            data_management_reset_application_data,
             telnet_connect,
             telnet_send_input,
             telnet_resize,

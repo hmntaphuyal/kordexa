@@ -9,6 +9,8 @@ import {
   DEFAULT_UI_SCALE,
 } from '../../hooks/useTerminalSettings';
 import type { ThemePreference } from '../../hooks/useTheme';
+import { DataManagementSections } from './DataManagementSections';
+import type { DataMutationOptions } from './DataManagementSections';
 import {
   InfoIcon,
   MinusIcon,
@@ -38,6 +40,8 @@ interface SettingsPanelProps {
   canIncreaseUiScale: boolean;
   version: string;
   onClose: () => void;
+  onDataMutated: (options?: DataMutationOptions) => Promise<void> | void;
+  onApplicationDataReset: () => void;
 }
 
 export function SettingsPanel({
@@ -58,6 +62,8 @@ export function SettingsPanel({
   canIncreaseUiScale,
   version,
   onClose,
+  onDataMutated,
+  onApplicationDataReset,
 }: SettingsPanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -68,6 +74,9 @@ export function SettingsPanel({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (document.querySelector('.modal-backdrop')) {
+          return;
+        }
         event.preventDefault();
         onClose();
       }
@@ -283,6 +292,11 @@ export function SettingsPanel({
               </span>
             </div>
           </section>
+
+          <DataManagementSections
+            onDataMutated={onDataMutated}
+            onApplicationDataReset={onApplicationDataReset}
+          />
         </div>
 
         <div className="settings-panel__footer">

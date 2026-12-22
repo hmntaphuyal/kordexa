@@ -58,6 +58,11 @@ D-Bus serialization; no known exploit advisory is attached.
 
 ## Frontend security
 
+- Native save/open dialogs and folder reveal are invoked through official Tauri dialog/opener
+  plugins from Rust commands, not granted as broad frontend filesystem/shell capabilities. Full
+  reset requires typed `DELETE` plus explicit second confirmation validated in Rust; backup
+  restore requires explicit confirmation validated in Rust and refuses the active database path
+  as a source.
 - Typed IPC wrappers in `src/services/backend.ts`; inputs are validated again in Rust. Error
   messages are mapped to typed strings without exposing stack traces or SQL.
 - Browser storage (`localStorage`) is used only for non-secret UI preferences: theme, font size,
@@ -109,8 +114,12 @@ D-Bus serialization; no known exploit advisory is attached.
   previews contain only label/button bar/colour/hasSecret and never send-string content.
 - Credential rotation writes the new secret, updates SQLite and deletes the old secret; failures
   attempt cleanup. Deleting a session removes its keyring entry after the row.
-- Uninstall intentionally leaves OS keyring entries and application data; users must remove them
-  through the OS credential manager / delete the app-data directory for a full wipe.
+- **Settings → Danger Zone → Reset Application Data** clears Kordexa-owned data and enumerates
+  credential entries owned by service `org.kordexa.desktop` (verifying service/ownership) before
+  deleting only those entries; cleanup failures or stores that cannot be safely enumerated are
+  reported with manual-cleanup guidance rather than silent success. Uninstall intentionally
+  leaves OS keyring entries and application data; before uninstalling, use Reset Application Data
+  or remove entries through the OS credential manager and delete the app-data directory.
 - Limitation: keyring storage is only as strong as the logged-in OS credential service; Kordexa
   does not add a separate master password. A compromised OS account can use saved credentials.
 
@@ -122,7 +131,18 @@ D-Bus serialization; no known exploit advisory is attached.
   running against an unknown schema.
 - Parameterised queries only; uniqueness (case-insensitive session names), foreign keys and check
   constraints enforced in schema plus Rust validation. Folder deletion promotes children in a
-  transaction instead of cascading deletes.
+  transaction instead of cascading deletes. Destructive data-management operations use
+  transactions, parameterized statements and an RAII maintenance guard that rejects overlapping
+  operations; failures roll back rather than reporting partial success.
+- Backup export uses the SQLite online backup API (consistent with active WAL), reserves a new
+  path without overwriting and validates the result. Restore stays read-only during validation
+  (SQLite integrity, required Kordexa tables/columns, complete known migration prefixes, no newer
+  schema, foreign-key references), creates and validates a pre-restore safety backup, then uses
+  the online backup API with a read-only source and attempts rollback from the safety copy on
+  failure. Backups contain configuration metadata and credential references only, never
+  passwords/secrets; they can still be sensitive and must be stored securely. Restore does not
+  modify OS credential entries. Full reset compacts SQLite/WAL, clears Kordexa webview data and
+  only removes app-owned files under the resolved app-data directory.
 - App data directory may inherit user-profile filesystem permissions; the SQLite file contains
   non-secret configuration/session metadata (no passwords or send strings). Ensure OS file
   permissions on shared machines are appropriate.

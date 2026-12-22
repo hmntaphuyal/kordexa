@@ -131,6 +131,7 @@ struct ConnectionHandle {
 /// removed from the table when its task ends or is cancelled.
 pub struct TelnetManager {
     connections: Arc<Mutex<HashMap<String, ConnectionHandle>>>,
+    session_targets: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl Default for TelnetManager {
@@ -143,6 +144,7 @@ impl TelnetManager {
     pub fn new() -> Self {
         Self {
             connections: Arc::new(Mutex::new(HashMap::new())),
+            session_targets: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -225,9 +227,10 @@ impl TelnetManager {
         })
     }
 
-    pub fn start(
+    pub fn start_with_session(
         &self,
         connection_id: String,
+        session_id: Option<String>,
         config: TelnetConfig,
         sink: EventSink,
     ) -> Result<(), AppError> {
@@ -250,11 +253,26 @@ impl TelnetManager {
                 cancel: cancel_tx,
             },
         );
+        if let Some(session_id) = session_id {
+            if let Ok(mut targets) = self.session_targets.lock() {
+                targets.insert(connection_id.clone(), session_id);
+            }
+        }
         drop(connections);
 
         let registry = self.connections.clone();
+        let session_targets = self.session_targets.clone();
         tauri::async_runtime::spawn(async move {
-            run_connection(connection_id, config, sink, command_rx, cancel_rx, registry).await;
+            run_connection(
+                connection_id,
+                config,
+                sink,
+                command_rx,
+                cancel_rx,
+                registry,
+                session_targets,
+            )
+            .await;
         });
         Ok(())
     }
@@ -314,11 +332,34 @@ impl TelnetManager {
             .unwrap_or(0)
     }
 
-    /// Requests shutdown of all active connections (used during app shutdown).
+    /// Requests shutdown of all active connections (used during app shutdown
+    /// and full application-data reset).
     pub fn shutdown_all(&self) {
         if let Ok(connections) = self.connections.lock() {
             for handle in connections.values() {
                 let _ = handle.cancel.send(true);
+            }
+        }
+    }
+
+    /// Cancels every active connection that targets one of the supplied saved
+    /// session identifiers, leaving temporary and unrelated tabs connected.
+    pub fn disconnect_sessions<'a>(&self, session_ids: impl IntoIterator<Item = &'a str>) {
+        let targets: std::collections::HashSet<&str> = session_ids.into_iter().collect();
+        if targets.is_empty() {
+            return;
+        }
+        let Ok(connections) = self.connections.lock() else {
+            return;
+        };
+        let Ok(session_targets) = self.session_targets.lock() else {
+            return;
+        };
+        for (connection_id, handle) in connections.iter() {
+            if let Some(session_id) = session_targets.get(connection_id) {
+                if targets.contains(session_id.as_str()) {
+                    let _ = handle.cancel.send(true);
+                }
             }
         }
     }
@@ -449,6 +490,7 @@ async fn run_connection(
     mut commands: mpsc::Receiver<Command>,
     mut cancel: watch::Receiver<bool>,
     registry: Arc<Mutex<HashMap<String, ConnectionHandle>>>,
+    session_targets: Arc<Mutex<HashMap<String, String>>>,
 ) {
     emit_state(
         &sink,
@@ -465,6 +507,9 @@ async fn run_connection(
     // can reconnect immediately even if it reuses an identifier.
     if let Ok(mut connections) = registry.lock() {
         connections.remove(&connection_id);
+    }
+    if let Ok(mut targets) = session_targets.lock() {
+        targets.remove(&connection_id);
     }
     emit_state(
         &sink,

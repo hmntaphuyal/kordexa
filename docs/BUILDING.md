@@ -15,7 +15,7 @@ backend. Builds are reproducible from the committed `package-lock.json` and
 ## Prerequisites
 
 - **Node.js 20 or newer** and npm 10+ (CI uses Node 22)
-- **Rust 1.89 or newer** via rustup (`src-tauri/Cargo.toml` declares `rust-version = "1.89"`)
+- **Rust 1.94 or newer** via rustup (`src-tauri/Cargo.toml` declares `rust-version = "1.94"`)
 - **Tauri 2 system dependencies** for the chosen platform
 
 Platform setup and packaging details:

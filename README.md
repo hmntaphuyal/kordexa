@@ -45,6 +45,13 @@ and [docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
 - **SQLite persistence**: database in the OS application-data directory with WAL mode, foreign
   keys, transactional versioned migrations, constraints and parameterised SQL. No raw SQL is
   exposed over IPC.
+- **Data Management and backups**: Settings shows the application data directory, SQLite path,
+  database file size, saved session/folder/TACACS counts, database health and last backup. It
+  includes **Open Data Folder** and **Copy Database Path**, confirmed bulk cleanup for sessions
+  and folders, consistent online-API **Export Backup**, validated **Restore Backup** with an
+  automatic pre-restore safety backup, and a separate **Danger Zone** for full application-data
+  reset with typed `DELETE` confirmation, a second confirmation, scoped keyring cleanup and
+  honest cleanup warnings.
 - **Session Manager**: create, edit, duplicate, search, move and delete saved Telnet sessions;
   create, rename, nest and delete folders. Deleting a folder promotes its direct children rather
   than deleting them. Session names are unique case-insensitively.
@@ -105,9 +112,11 @@ kordexa
 ```
 
 Uninstall with `sudo apt remove kordexa` (or `sudo apt purge kordexa`). Local application data
-in `~/.local/share/org.kordexa.desktop/` is intentionally left behind; remove it manually to
-delete sessions and settings. OS-keyring credentials are managed by your desktop credential
-service. See [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md).
+in the platform app-data directory (on Linux typically `~/.local/share/org.kordexa.desktop/`) is
+intentionally left behind so user data is never deleted silently by an uninstaller. Before
+uninstalling, use **Settings → Danger Zone → Reset Application Data** to delete Kordexa data and
+Kordexa-owned credential-manager entries, or remove the app-data directory manually. See
+[docs/LINUX_BUILD.md](docs/LINUX_BUILD.md).
 
 ### Windows (x64)
 
@@ -128,7 +137,7 @@ workflows. The planned approach is documented in [docs/RPM_PACKAGING.md](docs/RP
 
 ## Building from source
 
-Prerequisites: Node.js 20+, npm, Rust 1.89+ and the Tauri 2 platform dependencies.
+Prerequisites: Node.js 20+, npm, Rust 1.94+ and the Tauri 2 platform dependencies.
 
 ```bash
 npm ci
@@ -160,9 +169,15 @@ network path. Kordexa keeps this warning visible but does not encrypt Telnet ses
 
 - Saved passwords and TACACS send strings are written only to the OS credential manager, never
   to SQLite, `localStorage`, `sessionStorage`, logs or error messages.
+- Exported backups are full SQLite copies of Kordexa configuration and may contain sensitive
+  session, folder, TACACS metadata, sync configuration and credential references. They never
+  contain passwords or secrets; secrets remain in the OS credential manager on each device.
+  Store backups securely and restore only backups you trust.
 - Temporary connection passwords exist only in memory and are discarded when the tab closes.
 - The Tauri capability set grants only the window, webview-zoom and event permissions used by
-  the frontend; there are no shell, filesystem or HTTP plugin permissions.
+  the frontend; there are no shell, filesystem or HTTP plugin permissions. Native save/open
+  dialogs and the data-folder reveal action are invoked from the Rust backend through official
+  Tauri plugins, not exposed directly to frontend JavaScript.
 - The production Content Security Policy restricts scripts, styles, fonts, images and
   connections to the app bundle and Tauri IPC.
 - Dependency vulnerabilities and licensing are reviewed in
@@ -173,11 +188,35 @@ network path. Kordexa keeps this warning visible but does not encrypt Telnet ses
 
 ## Data location
 
-Kordexa stores `kordexa.db` in the platform application-data directory returned by Tauri
-(`app.path().app_data_dir()`). On Linux with default settings this is typically
-`~/.local/share/org.kordexa.desktop/kordexa.db`; on Windows it is under the roaming/local
-application-data directory for `org.kordexa.desktop`. Credentials are stored separately by the
-OS credential manager, never in this database.
+Kordexa resolves its storage paths from Tauri's application-data APIs rather than hard-coded
+directories. Open **Settings → Data Management** to see the exact active paths for your install.
+
+| Platform | Application data directory (typical) |
+| --- | --- |
+| Linux | `~/.local/share/org.kordexa.desktop/` (for example `kordexa.db`) |
+| Windows | `%APPDATA%\org.kordexa.desktop\` (or the local application-data directory chosen by Tauri) |
+| macOS | `~/Library/Application Support/org.kordexa.desktop/` |
+
+The directory can contain the SQLite database (`kordexa.db`) and its WAL/shared-memory sidecars
+(`kordexa.db-wal`, `kordexa.db-shm`), webview local storage/cache files and app-owned backups
+created by restore (`backups/`). Credentials are stored separately by the OS credential manager
+under the Kordexa service name `org.kordexa.desktop`, never in SQLite.
+
+- **Export Backup** uses the SQLite online backup API, offers a timestamped
+  `Kordexa-Backup-YYYYMMDD-HHMMSS.db` native save dialog, refuses to overwrite an existing file
+  and verifies SQLite integrity and Kordexa schema compatibility before reporting success.
+- **Restore Backup** validates the selected file first (SQLite integrity, required Kordexa tables
+  and columns, complete known migration history, no broken references, and no newer schema), then
+  writes and validates a safety backup under `backups/` before replacing the live database. Active
+  terminal connections are stopped first; failure attempts automatic rollback from the safety
+  backup. Restore never changes OS credential-manager entries.
+- **Danger Zone → Reset Application Data** requires typing `DELETE` plus a second explicit
+  confirmation. It closes terminal connections, clears sessions, folders, TACACS entries, sync
+  data and settings in a transaction, compacts the SQLite/WAL state, removes app-owned backups,
+  clears webview browsing data/local storage, reinitializes defaults and removes only positively
+  identified Kordexa-owned credential-manager entries. Keyring cleanup failures or unverifiable
+  stores are reported honestly so you can remove remaining entries manually. Unrelated OS
+  credential entries and exported backups outside the app-data directory are left untouched.
 
 ## Technology stack
 

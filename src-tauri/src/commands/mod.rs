@@ -1,5 +1,6 @@
 pub mod app_info;
 pub mod credentials;
+pub mod data_management;
 pub mod folders;
 pub mod sessions;
 pub mod settings;

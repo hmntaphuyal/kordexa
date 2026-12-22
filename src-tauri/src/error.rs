@@ -19,6 +19,8 @@ pub enum AppError {
     Credential(String),
     #[error("{0}")]
     Network(String),
+    #[error("{0}")]
+    Io(String),
 }
 
 impl AppError {
@@ -30,6 +32,7 @@ impl AppError {
             Self::Database(_) => "database",
             Self::Credential(_) => "credential",
             Self::Network(_) => "network",
+            Self::Io(_) => "io",
         }
     }
 }

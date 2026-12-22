@@ -26,7 +26,8 @@ First public pre-1.0 release, consolidating Milestones 1–12.
 - Dark/light/system themes, terminal font size (11–20px), persisted settings and brand icons
   generated from the original Kordexa SVG source.
 - Rust test suite covering migrations, CRUD, validation, rollback, persistence, credential
-  lifecycle/failure, secret redaction and absence of secrets in SQLite files.
+  lifecycle/failure, secret redaction and absence of secrets in SQLite files (57 tests total in
+  this release).
 
 ### Added — Milestones 4–5: Telnet and Temporary Connections
 
@@ -52,6 +53,35 @@ First public pre-1.0 release, consolidating Milestones 1–12.
   skip reporting and keyring-only send strings.
 - Tested TCP JSON-line peer transport core (remains plaintext TCP with symmetric HMAC-SHA256
   signing and is not exposed as an automatic end-user sync workflow).
+
+### Added — Data Management
+
+- Settings **Data Management** overview with application data directory, SQLite database path,
+  database/WAL size, saved session/folder/TACACS counts, database health, schema/journal details,
+  last successful backup metadata, **Open Data Folder** and **Copy Database Path**.
+- Confirmed bulk cleanup in Rust transactions: **Delete All Sessions** (preserve folders,
+  settings, TACACS entries and sync data; close affected tabs/connections; clean only unreferenced
+  credentials; record shared tombstones), **Delete Empty Folders** (leaf-first nested handling),
+  **Delete All Folders** (preserve sessions and move them to Unfiled) and **Clear All Sessions and
+  Folders** (preserve settings/TACACS/sync records and clean unreferenced credentials).
+- Safe **Export Backup** via the SQLite online backup API with native save dialog, timestamped
+  `Kordexa-Backup-YYYYMMDD-HHMMSS.db` filename, no silent overwrite, integrity/schema validation
+  and last-backup metadata. **Restore Backup** validates SQLite integrity, Kordexa schema/migration
+  compatibility and foreign keys; rejects invalid, foreign or newer-schema files; blocks
+  overlapping maintenance operations; shuts down active connections; creates and validates a
+  pre-restore safety backup; rolls back on failure; and reinitializes UI state.
+- Separate **Danger Zone → Reset Application Data** with two-step confirmation including typed
+  `DELETE`, exact deleted/retained scope, transaction-cleared sessions/folders/TACACS/sync
+  state/settings, SQLite compaction/WAL checkpoint, app-owned backup removal, webview/local
+  storage clearing, positively identified Kordexa keyring cleanup, honest manual-cleanup warnings
+  and frontend state reload.
+- Official Tauri dialog/opener plugins invoked from Rust (no expanded frontend filesystem/shell
+  capabilities), `rusqlite` backup feature, direct `keyring-core` ownership enumeration, and 17
+  new Rust tests covering deletion semantics, credential reference uniqueness, sync tombstones,
+  WAL-consistent export, backup validation/rejection, restore safety/rollback guarantees, reset
+  scope, honest keyring failure reporting, concurrency conflicts, transaction rollback and UI
+  overview refresh.
+- Minimum Rust version updated to 1.94 (required by current Tauri 2/plugin dependencies).
 
 ### Changed — Milestones 10–11: Desktop Polish and Connection Flow
 

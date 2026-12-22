@@ -15,6 +15,77 @@
 6. Click **Disconnect** or close the tab to close the socket and clean up resources immediately.
 
 
+## Data Management, Backups & Reset
+
+Open **Settings** (`Ctrl/Cmd+,`) and scroll to **Data Management** to inspect Kordexa storage:
+
+- **Application data directory** and **SQLite database path** are resolved from Tauri's
+  application-data APIs (for example `~/.local/share/org.kordexa.desktop/` on Linux,
+  `%APPDATA%\org.kordexa.desktop\` on Windows, or
+  `~/Library/Application Support/org.kordexa.desktop/` on macOS).
+- The panel shows the **database file size** (plus WAL size when present), **total saved
+  sessions**, **total folders**, **saved TACACS credential entries**, the **last successful
+  backup** and **current database status**.
+- **Open Data Folder** opens the app-data directory in the system file manager. **Copy Database
+  Path** copies the SQLite path to the clipboard (if clipboard access is unavailable, select the
+  displayed path manually).
+
+### Cleanup operations
+
+Every cleanup action asks for confirmation and runs inside a Rust/SQLite transaction with
+duplicate-submission protection:
+
+- **Delete All Sessions** removes every saved session and closes/disconnects affected terminal
+  tabs. Folders, settings, TACACS entries and sync data are preserved. Saved passwords are
+  removed from the OS credential manager only when no remaining session or TACACS entry still
+  references them; shared sessions receive sync deletion markers when permitted.
+- **Delete Empty Folders** removes only folders with no sessions and no child folders, innermost
+  first. Non-empty folders, sessions, credentials, sync data and settings are kept.
+- **Delete All Folders** deletes every folder while moving all saved sessions to **Unfiled**;
+  sessions are never deleted or duplicated. Credentials, TACACS entries, sync data and settings
+  are preserved.
+- **Clear All Sessions and Folders** removes both while preserving settings, TACACS entries and
+  sync metadata; it cleans unreferenced session credentials and records shared deletion markers
+  where permitted. Affected tabs are closed and disconnected.
+
+### Backup and restore
+
+- **Export Backup** opens a native save dialog suggesting a timestamped
+  `Kordexa-Backup-YYYYMMDD-HHMMSS.db` filename. Kordexa uses the SQLite online backup API so
+  active WAL content is included consistently, refuses to silently overwrite an existing file,
+  verifies integrity and schema compatibility, and reports the saved path and size.
+- **Restore Backup** opens a native file picker and requires explicit confirmation. Kordexa
+  validates the selected file (SQLite integrity, Kordexa tables/columns, complete known migration
+  history, no broken references, and rejects backups from newer versions), blocks overlapping
+  data operations, closes active terminal connections, creates and validates a pre-restore safety
+  backup in the app-data `backups/` folder, then restores and reinitializes views. If restore
+  fails, it attempts automatic rollback from the safety backup. Restoring an older compatible
+  schema upgrades it safely; it never downgrades or corrupts the current schema.
+- Backups may contain sensitive configuration, session/folder/TACACS metadata, sync
+  configuration and credential references, so store them securely. They never contain passwords
+  or secrets. Secrets remain in the OS credential manager and are not changed by backups or
+  restore; sessions moved from another device may need their passwords entered again.
+
+### Reset Application Data
+
+**Settings → Danger Zone → Reset Application Data** permanently removes Kordexa-owned data on
+this device. The first confirmation lists exactly what is deleted versus retained and requires
+typing `DELETE`; a second explicit confirmation is required before execution.
+
+- **Deleted:** saved sessions and folders, TACACS entries and Kordexa-owned secrets, sync groups,
+  members, peers, versions, tombstones, audit events and local sync state, settings/preferences,
+  SQLite WAL contents (checkpointed and compacted), app-owned backups under the app-data
+  directory, Kordexa webview cache/local storage, and Kordexa credential-manager entries
+  identified by service ownership.
+- **Kept:** the SQLite database file and schema (reinitialized with defaults), Kordexa
+  installation/version, unrelated OS credential-manager entries, and backups you exported
+  outside the app-data directory.
+- Active terminal connections are closed and concurrent database maintenance is rejected. The
+  result dialog reports counts, database reinitialization, webview cleanup and credential
+  cleanup status. If Kordexa cannot safely enumerate or delete every owned credential entry, it
+  says so and asks you to remove remaining entries for Kordexa manually rather than claiming
+  success. Click **Reload Kordexa** to start from a fresh database with default settings.
+
 ## Display Scale, Theme & Keyboard Shortcuts
 
 - Open **Settings** (`Ctrl/Cmd+,`) to switch between System, Dark and Light themes, adjust the

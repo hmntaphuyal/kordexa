@@ -2,7 +2,7 @@ use tauri::State;
 
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::telnet::{ConnectRequest, TelnetManager};
+use crate::telnet::{ConnectRequest, ConnectTarget, TelnetManager};
 
 #[tauri::command]
 pub async fn telnet_connect(
@@ -10,13 +10,20 @@ pub async fn telnet_connect(
     request: ConnectRequest,
 ) -> Result<(), AppError> {
     TelnetManager::validate_connection_id(&request.connection_id)?;
+    let session_id = match &request.target {
+        ConnectTarget::Session { session_id } => Some(session_id.clone()),
+        ConnectTarget::Temporary { .. } => None,
+    };
     let config =
         state
             .service
             .resolve_telnet_config(&request.target, request.cols, request.rows)?;
-    state
-        .telnet
-        .start(request.connection_id, config, state.telnet_sink.clone())
+    state.telnet.start_with_session(
+        request.connection_id,
+        session_id,
+        config,
+        state.telnet_sink.clone(),
+    )
 }
 
 #[tauri::command]

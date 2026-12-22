@@ -11,10 +11,10 @@ with each dependency. Exact versions are pinned in `package-lock.json` and
 
 | Crate | Licence |
 | --- | --- |
-| `tauri` 2.x, `tauri-build` 2.x | Apache-2.0 OR MIT |
+| `tauri` 2.x, `tauri-build` 2.x, `tauri-plugin-dialog` 2.x, `tauri-plugin-opener` 2.x | Apache-2.0 OR MIT |
 | `serde` 1.x, `serde_json` 1.x | MIT OR Apache-2.0 |
-| `rusqlite` 0.44.x with bundled SQLite | MIT (SQLite itself is public domain) |
-| `keyring` 4.2.x (with platform-native stores) | MIT OR Apache-2.0 |
+| `rusqlite` 0.44.x with bundled SQLite (backup feature includes `libsqlite3-sys`) | MIT (SQLite itself is public domain) |
+| `keyring` 4.2.x (with platform-native stores), `keyring-core` 1.1.x | MIT OR Apache-2.0 |
 | `thiserror` 2.x | MIT OR Apache-2.0 |
 | `uuid` 1.x | Apache-2.0 OR MIT |
 | `tokio` 1.x | MIT |

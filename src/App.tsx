@@ -8,6 +8,7 @@ import { StatusBar } from './components/layout/StatusBar';
 import { SessionManager } from './components/session-manager/SessionManager';
 import { TemporaryConnectionDialog } from './components/session-manager/TemporaryConnectionDialog';
 import { SettingsPanel } from './components/settings/SettingsPanel';
+import type { DataMutationOptions } from './components/settings/DataManagementSections';
 import { SyncPanel } from './components/sync/SyncPanel';
 import { TacacsDialog } from './components/sync/TacacsDialog';
 import { TacacsImportDialog } from './components/sync/TacacsImportDialog';
@@ -699,6 +700,48 @@ export default function App() {
     [activeTabId, selectTab, tabs],
   );
 
+  const handleDataMutated = useCallback(
+    async (options?: DataMutationOptions) => {
+      if (options?.closeAllTabs) {
+        const ids = tabsRef.current.map((tab) => tab.id);
+        handleCloseTabs(ids);
+        temporaryDraftsRef.current.clear();
+      } else if (options?.closeSessionIds && options.closeSessionIds.length > 0) {
+        const deleted = new Set(options.closeSessionIds);
+        const ids = tabsRef.current
+          .filter((tab) => tab.sessionId !== null && deleted.has(tab.sessionId))
+          .map((tab) => tab.id);
+        handleCloseTabs(ids);
+      }
+      await sessionManager.reload();
+      if (options?.reloadTacacs) {
+        await loadTacacsButtons();
+      }
+    },
+    [handleCloseTabs, loadTacacsButtons, sessionManager],
+  );
+
+  const handleApplicationDataReset = useCallback(() => {
+    const ids = tabsRef.current.map((tab) => tab.id);
+    handleCloseTabs(ids);
+    temporaryDraftsRef.current.clear();
+    try {
+      const keys: string[] = [];
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index);
+        if (key && key.startsWith('kordexa.')) {
+          keys.push(key);
+        }
+      }
+      for (const key of keys) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Webview data may already have been cleared by the backend.
+    }
+    window.location.reload();
+  }, [handleCloseTabs]);
+
   const version = appInfo?.version ?? '0.1.0';
 
   return (
@@ -877,6 +920,8 @@ export default function App() {
           canIncreaseUiScale={canIncreaseUiScale}
           version={version}
           onClose={() => setSettingsOpen(false)}
+          onDataMutated={handleDataMutated}
+          onApplicationDataReset={handleApplicationDataReset}
         />
       ) : null}
     </div>

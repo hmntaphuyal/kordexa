@@ -12,7 +12,7 @@ sudo apt-get install -y \
   libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
-Install Node.js 20+ (CI uses Node 22) and Rust 1.89+ via rustup.
+Install Node.js 20+ (CI uses Node 22) and Rust 1.94+ via rustup.
 
 ## Build the `.deb`
 
@@ -72,7 +72,9 @@ sudo apt remove kordexa
 ```
 
 `apt remove` removes the application, desktop entry and icons. To remove local application data
-too, delete the app-data directory after uninstalling:
+and Kordexa-owned credential-manager entries cleanly, use **Settings → Danger Zone → Reset
+Application Data** before uninstalling. To remove the remaining app-data directory manually after
+uninstalling:
 
 ```bash
 rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/org.kordexa.desktop"

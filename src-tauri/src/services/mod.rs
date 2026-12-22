@@ -1,8 +1,14 @@
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use uuid::Uuid;
 
 use crate::credentials::CredentialStore;
+use crate::data_management::{
+    self, BackupResult, BulkOperationResult, DataManagementOverview, ResetApplicationDataInput,
+    ResetResult, RestoreResult,
+};
 use crate::database::folders as folder_db;
 use crate::database::sessions as session_db;
 use crate::database::sessions::CredentialReferenceUpdate;
@@ -23,11 +29,134 @@ use crate::validation::{
 pub struct KordexaService {
     db: Database,
     credentials: Arc<dyn CredentialStore>,
+    maintenance_active: AtomicBool,
+}
+
+/// RAII guard preventing overlapping destructive data-management operations.
+pub struct MaintenanceGuard<'a> {
+    service: &'a KordexaService,
+}
+
+impl Drop for MaintenanceGuard<'_> {
+    fn drop(&mut self) {
+        self.service
+            .maintenance_active
+            .store(false, Ordering::Release);
+    }
 }
 
 impl KordexaService {
     pub fn new(db: Database, credentials: Arc<dyn CredentialStore>) -> Self {
-        Self { db, credentials }
+        Self {
+            db,
+            credentials,
+            maintenance_active: AtomicBool::new(false),
+        }
+    }
+
+    /// Acquires exclusive access to destructive data-management operations.
+    /// Concurrent maintenance requests fail fast with a conflict instead of
+    /// waiting or risking two operations mutating the database together.
+    pub fn begin_maintenance(&self) -> Result<MaintenanceGuard<'_>, AppError> {
+        if self
+            .maintenance_active
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err(AppError::Conflict(
+                "Another data management operation is already in progress. Wait for it to finish and try again."
+                    .to_string(),
+            ));
+        }
+        Ok(MaintenanceGuard { service: self })
+    }
+
+    pub fn data_management_overview(&self) -> Result<DataManagementOverview, AppError> {
+        data_management::overview(&self.db)
+    }
+
+    pub fn delete_all_sessions_bulk(&self) -> Result<BulkOperationResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::delete_all_sessions(&self.db, self.credentials.as_ref())
+    }
+
+    pub fn delete_empty_folders_bulk(&self) -> Result<BulkOperationResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::delete_empty_folders(&self.db)
+    }
+
+    pub fn delete_all_folders_bulk(&self) -> Result<BulkOperationResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::delete_all_folders(&self.db)
+    }
+
+    pub fn clear_sessions_and_folders_bulk(&self) -> Result<BulkOperationResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::clear_all_sessions_and_folders(&self.db, self.credentials.as_ref())
+    }
+
+    pub fn export_data_backup(&self, destination: &Path) -> Result<BackupResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::export_backup(&self.db, destination)
+    }
+
+    #[cfg(test)]
+    pub fn restore_data_backup(
+        &self,
+        source: &Path,
+        confirmed: bool,
+    ) -> Result<RestoreResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::restore_backup(&self.db, source, confirmed)
+    }
+
+    /// Restores a backup while holding the maintenance guard for the complete
+    /// validation, safety-backup, shutdown callback and replacement sequence.
+    pub fn restore_data_backup_with<F>(
+        &self,
+        source: &Path,
+        confirmed: bool,
+        before_replace: F,
+    ) -> Result<RestoreResult, AppError>
+    where
+        F: FnOnce(),
+    {
+        let _guard = self.begin_maintenance()?;
+        data_management::restore_backup_with(&self.db, source, confirmed, before_replace)
+    }
+
+    #[cfg(test)]
+    pub fn reset_application_data_bulk(
+        &self,
+        input: &ResetApplicationDataInput,
+    ) -> Result<ResetResult, AppError> {
+        let _guard = self.begin_maintenance()?;
+        data_management::reset_application_data(&self.db, self.credentials.as_ref(), input)
+    }
+
+    /// Validates reset confirmation, then runs an optional shutdown callback
+    /// and the reset under one maintenance guard so conflicting operations are
+    /// rejected before active connections are touched.
+    pub fn reset_application_data_with<F>(
+        &self,
+        input: &ResetApplicationDataInput,
+        before_clear: F,
+    ) -> Result<ResetResult, AppError>
+    where
+        F: FnOnce(),
+    {
+        let _guard = self.begin_maintenance()?;
+        data_management::validate_reset_input(input)?;
+        before_clear();
+        data_management::reset_application_data(&self.db, self.credentials.as_ref(), input)
+    }
+
+    pub fn backup_timestamp(&self) -> Result<String, AppError> {
+        data_management::backup_timestamp(&self.db)
+    }
+
+    pub fn data_directory_path(&self) -> Result<PathBuf, AppError> {
+        data_management::data_directory_path(&self.db)
     }
 
     pub fn list_sessions(&self) -> Result<Vec<Session>, AppError> {

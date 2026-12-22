@@ -16,7 +16,7 @@ Kordexa is a single-window Tauri 2 desktop application:
 ┌───────────────────────────┴──────────────────────────────────┐
 │ Rust backend (Tauri runtime)                                 │
 │  commands/   services/   database/   credentials/            │
-│  validation/ models/ error/ state/                           │
+│  data_management/  validation/ models/ error/ state/         │
 └───────────────┬──────────────────────────┬───────────────────┘
                 │                          │
        ┌────────▼─────────┐       ┌────────▼──────────────────┐
@@ -28,7 +28,8 @@ Kordexa is a single-window Tauri 2 desktop application:
 - The **frontend** owns presentation and xterm.js rendering. It never touches sockets, files or
   databases directly; it calls typed Tauri commands through `src/services/backend.ts`.
 - The **Rust backend** owns persistence, validation, credential storage, Telnet networking and
-  connection lifecycle, TACACS helpers and the sync core.
+  connection lifecycle, TACACS helpers, the sync core, and all destructive data management
+  (bulk cleanup, validated backup/restore and application-data reset).
 - Tauri capabilities are explicitly allow-listed. No shell, filesystem or HTTP plugin
   permissions are granted; the only core permission currently granted is
   `core:window:*` geometry/theme permissions, `core:webview:allow-set-webview-zoom` for display
@@ -48,7 +49,7 @@ Kordexa is a single-window Tauri 2 desktop application:
 | `src/components/session-manager/SessionFormDialog.tsx` | Validated session add/edit form including username, optional password set/remove, terminal type and timeout; stays open with a saving state and surfaces backend errors |
 | `src/components/session-manager/FolderFormDialog.tsx` | Validated folder add/edit dialog with parent selection and cycle prevention |
 | `src/components/common/ContextMenu.tsx`, `Modal.tsx`, `ConfirmDialog.tsx`, `icons.tsx` | Accessible portal menus/dialogs and shared inline icons |
-| `src/components/settings/SettingsPanel.tsx`, `ThemeToggle.tsx` | Settings drawer (system/dark/light theme, terminal font size, interface display scale, storage information and Telnet security notes) and header theme action |
+| `src/components/settings/SettingsPanel.tsx`, `DataManagementSections.tsx`, `ThemeToggle.tsx` | Settings drawer (theme, terminal font size, interface display scale, storage overview, Data Management cleanup/backup/restore, Danger Zone reset and Telnet security notes) and header theme action |
 | `src/components/terminal/TerminalWorkspace.tsx` | Tab bar, toolbar, empty state, hidden-but-mounted panes and active-terminal handle registry |
 | `src/components/terminal/TerminalTabBar.tsx`, `TerminalToolbar.tsx` | Saved-session tab bar/toolbar; tabs are never labelled as demo/preview |
 | `src/components/terminal/TerminalView.tsx` | xterm.js lifecycle wrapper (Terminal + Fit + Unicode 11 + Search addons) per tab |
@@ -65,7 +66,7 @@ Kordexa is a single-window Tauri 2 desktop application:
 | `src/styles/theme.css` | Semantic CSS variables for dark and light themes, ANSI colours and search highlights |
 | `src/styles/global.css` | Reset, shared controls, inputs, buttons and search-field primitives |
 | `src/styles/app.css`, `sidebar.css`, `workspace.css`, `overlays.css`, `terminal.css` | Layout, sidebar, workspace/tabs/toolbar, menus/modals/settings, terminal styling |
-| `src/types/` | Shared strict TypeScript models for app info, sessions/folders, terminal tabs/handles and themes |
+| `src/types/` | Shared strict TypeScript models for app info, sessions/folders, terminal tabs/handles, data management and themes |
 
 Frontend design decisions:
 
@@ -92,6 +93,12 @@ Frontend design decisions:
 - **Settings persistence.** Theme, font size and display scale are written to SQLite via `update_app_settings`
   and loaded via `get_app_settings` at startup. `localStorage` remains as a fallback for the
   browser-only Vite preview (where Tauri IPC is absent).
+- **Data Management UX.** The Settings panel shows live overview metadata, confirms every
+  destructive action in an accessible modal, prevents duplicate submissions while a command is
+  running, refreshes overview/session/TACACS state only after backend success, and displays all
+  warnings (including keyring cleanup limitations) before the reset reload action. Reset clears
+  Kordexa-prefixed `localStorage` keys and reloads the webview after the user acknowledges the
+  result; restore closes all terminal tabs and reloads session/TACACS state.
 - **Cleanup.** On unmount the `ResizeObserver` is disconnected, pending animation frames are
   cancelled, the handle is unregistered and the terminal with all addons is disposed, preventing
   leaks across tab open/close cycles.
@@ -107,11 +114,12 @@ Frontend design decisions:
 | --- | --- |
 | `src-tauri/src/main.rs` | Native entry point |
 | `src-tauri/src/lib.rs` | Tauri builder, SQLite/credential state setup, command registration, fatal startup error reporting |
-| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `telnet`, `tacacs`, `sync` and `app_info` |
-| `src-tauri/src/services/mod.rs` | `KordexaService`: validation, database/credential orchestration, credential rotation/rollback |
+| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `data_management`, `telnet`, `tacacs`, `sync` and `app_info` |
+| `src-tauri/src/services/mod.rs` | `KordexaService`: validation, database/credential orchestration, credential rotation/rollback and RAII maintenance guard serializing destructive data-management operations |
+| `src-tauri/src/data_management/` | Overview queries, transactional bulk deletes, tombstone/credential cleanup, SQLite online backup export/validation/restore, safety backup/rollback, scoped reset and owned-keyring cleanup reporting |
 | `src-tauri/src/database/` | `Database` connection wrapper, migration runner, typed repositories (`sessions`, `folders`, `settings`) |
 | `src-tauri/src/database/migrations/001_initial_schema.sql` | Version 1 schema |
-| `src-tauri/src/credentials/` | `CredentialStore` trait, `OsCredentialStore` via `keyring`, tests-only `MemoryCredentialStore` |
+| `src-tauri/src/credentials/` | `CredentialStore` trait (including positively owned bulk cleanup), `OsCredentialStore` via `keyring`/`keyring-core`, tests-only `MemoryCredentialStore` |
 | `src-tauri/src/validation.rs` | Input normalization and validation rules shared by all commands |
 | `src-tauri/src/models.rs` | IPC request/response types with redacted `Debug` implementations for secrets |
 | `src-tauri/src/error.rs` | Typed `AppError` serialized as `{ code, message }` |
@@ -119,7 +127,7 @@ Frontend design decisions:
 | `src-tauri/src/tacacs/` | TACACS Send String parser, button-bar text import parser/transactional importer and command execution helpers |
 | `src-tauri/src/sync/` | Global configuration sync core |
 | `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store and Telnet manager |
-| `src-tauri/src/tests.rs` | Integration-style Rust tests for migrations, CRUD, credentials, persistence and rollback |
+| `src-tauri/src/tests.rs`, `src-tauri/src/data_management/tests.rs` | Rust tests for migrations, CRUD, credentials, persistence, rollback, bulk deletion semantics, sync tombstones, backup/restore validation and reset reporting |
 | `src-tauri/capabilities/default.json` | Capability scoped to the `main` window with minimal permissions |
 
 #### Storage and migrations
@@ -153,6 +161,55 @@ Frontend design decisions:
   folder from being moved into its own subtree.
 - Session names are globally unique case-insensitively; duplicates are rejected with a typed
   `conflict` error. The duplicate action in the UI proposes `Name (copy)`, `Name (copy 2)`, etc.
+
+#### Data management, backup and reset
+
+- `data_management` discovers the directory and database path from `Database` (populated from
+  Tauri's `app.path().app_data_dir()`); no platform path is hard-coded. Overview reports file
+  and WAL sizes, row counts, `PRAGMA quick_check(1)`, journal mode, schema version and last
+  successful backup metadata stored in `settings` (`last_backup_at`, `last_backup_path`).
+- All destructive operations are implemented and validated in Rust. A `KordexaService`
+  `AtomicBool` maintenance guard (RAII `MaintenanceGuard`) returns `AppError::Conflict` for
+  overlapping maintenance operations and is held for the full command; the database connection
+  mutex serializes SQLite access.
+- Bulk operations run in SQLite transactions with foreign keys enabled and parameterized SQL.
+  Deleting sessions/folders records shared sync tombstones when permitted (failure becomes a
+  non-fatal warning and preserves sync records); deleting sessions/shared sessions cleans session
+  credential references only when no remaining session or TACACS row references the same opaque
+  key. Folder deletes break parent links leaf-first or before bulk deletion to respect RESTRICT
+  constraints; deleting all folders moves sessions to `folder_id = NULL` without touching
+  session rows or secrets.
+- Export uses `rusqlite`'s SQLite online backup API (`Connection::backup`) to capture active WAL
+  pages, reserves a new destination with `create_new` (refusing overwrite with a conflict
+  error), converts the standalone file to `DELETE` journal mode, validates integrity/schema and
+  records metadata. Native save/open dialogs and folder reveal run in async Rust commands using
+  `tauri-plugin-dialog` and `tauri-plugin-opener`; frontend capabilities are unchanged.
+- Restore validates the selected file read-only first: SQLite integrity, required Kordexa tables
+  and columns by migration version, complete known migration prefixes, exact migration names,
+  rejection of newer schemas, and `PRAGMA foreign_key_check`. Only after validation does it create
+  and validate a pre-restore safety backup under `<app_data_dir>/backups/`, shut down active
+  Telnet connections, then use the SQLite backup API with a read-only source to replace the live
+  database, rerun compatible migrations and re-check integrity/foreign keys. Any failure attempts
+  rollback from the safety backup and reports both errors if rollback also fails. OS keyring
+  entries are untouched; backups include metadata/references only.
+- Reset requires typed `DELETE` and `second_confirmed` in the backend request. The command
+  validates this input, shuts down all Telnet connections, clears sync child tables/groups,
+  sessions, folders, TACACS rows and settings in one transaction, then runs `VACUUM`, a truncating
+  WAL checkpoint and integrity/emptiness checks; failures after commit are reported as warnings
+  rather than silent success. It removes only `<app_data_dir>/backups/` app-owned files, asks the
+  frontend to clear Kordexa `localStorage` keys, calls `WebviewWindow::clear_all_browsing_data`
+  and reports whether webview cleanup succeeded. Keyring cleanup enumerates entries owned by
+  service `org.kordexa.desktop` (Linux/macOS) or matching the owned service suffix on Windows,
+  verifies ownership, deletes only those entries, and returns deleted/failed counts; when safe
+  enumeration is unavailable it falls back to known database/keyring references and reports
+  `manual_cleanup_required` with a manual-cleanup message. Unrelated OS credentials and exported
+  files outside the app-data directory are never touched.
+- Data Management tests cover bulk deletion preservation semantics, nested empty folders,
+  credential reference reuse, sync tombstones, WAL-consistent exports, no-overwrite
+  protection, corrupt/foreign/newer/broken-reference backup rejection, older-schema upgrade,
+  restore confirmation/safety backup, transaction rollback, reset scope, keyring failure
+  reporting, maintenance conflicts and overview refresh. Logs are metadata-only and never include
+  secrets.
 
 #### Credential handling
 
@@ -200,6 +257,13 @@ Frontend design decisions:
 | `preview_tacacs_import` | `content`, optional `defaultButtonBar` | non-secret `TacacsImportPreview` |
 | `import_tacacs` | `content`, optional `defaultButtonBar` | `TacacsImportResult` |
 | `execute_tacacs_button` / `autofill_tacacs_login` | connection/entry identifiers | acknowledgement |
+| `data_management_overview` | none | path/size/count/status/backup metadata |
+| `data_management_open_data_folder` | none | reveals app-data directory in the OS file manager |
+| `data_management_export_backup` | native save dialog | `BackupResult` or `null` if canceled |
+| `data_management_pick_backup_file` | native open dialog | selected path or `null` |
+| `data_management_restore_backup` | `{ path, confirmed }` | `RestoreResult` (validated backup, safety path, counts, warnings) |
+| `data_management_delete_all_sessions` / `_delete_empty_folders` / `_delete_all_folders` / `_clear_sessions_and_folders` | none | `BulkOperationResult` |
+| `data_management_reset_application_data` | `{ confirmation, secondConfirmed }` | `ResetResult` with credential/webview cleanup status and warnings |
 | `sync_*` commands | typed group/member/version/import/peer requests | groups, members, versions, packages, previews, audit/peer records |
 
 All commands return `Result<T, AppError>` serialized as `{ code, message }`. Inputs are validated
@@ -217,8 +281,12 @@ Secrets are redacted from `Debug` output and never included in error messages.
 
 ## 4. Security boundaries
 
-- The WebView cannot execute shell commands or access arbitrary files.
+- The WebView cannot execute shell commands or access arbitrary files. Native save/open dialogs
+  and file-manager reveal are invoked from Rust commands via official Tauri plugins; no extra
+  frontend fs/dialog/opener/shell capabilities are granted.
 - Command inputs are validated in Rust before use; typed errors never expose secrets or raw SQL.
+  Backup inputs are validated read-only before any restore or overwrite occurs, and destructive
+  operations reject overlapping maintenance with a conflict error.
 - Passwords are written only to the OS credential manager and never to SQLite, logs, error
   messages or frontend persistence. There is no plaintext fallback.
 - Telnet is inherently unencrypted; saved sessions, Quick Connect and Reconnect start directly
@@ -229,9 +297,10 @@ Secrets are redacted from `Debug` output and never included in error messages.
 
 ## 5. Cross-platform considerations
 
-- Persistence and validation use Rust + SQLite and avoid Linux-specific assumptions. The OS
-  credential store is selected by `keyring` per platform (Secret Service, Credential Manager,
-  Keychain).
+- Persistence and validation use Rust + SQLite and avoid Linux-specific assumptions. App-data
+  paths come from Tauri APIs; native dialogs/folder reveal and keyring ownership checks use
+  platform abstractions (Linux Secret Service service matching, Windows Credential Manager
+  target-name suffix matching, macOS Keychain service matching).
 - Browser/WebView differences are handled by Vite build targets and standard web APIs. The
   browser-only preview lacks SQLite persistence; persistence commands return a clear error.
 - Tauri icons include Windows `.ico`, macOS `.icns` and PNG sets for Linux.

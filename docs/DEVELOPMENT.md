@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **Node.js 20+** and npm 10+ (CI uses Node 22; the repository has been developed with Node 26 / npm 11)
-- **Rust 1.89 or newer** via [rustup](https://rustup.rs) (`src-tauri/Cargo.toml` sets `rust-version = "1.89"`, edition 2021)
+- **Rust 1.94 or newer** via [rustup](https://rustup.rs) (`src-tauri/Cargo.toml` sets `rust-version = "1.94"`, edition 2021)
 - **Tauri 2 system dependencies** for your platform
 - A working OS credential service for saving passwords (Secret Service / `gnome-keyring` on Linux, Windows Credential Manager, macOS Keychain). Sessions without stored passwords work without it; attempting to save a password when the service is unavailable returns an error and stores nothing.
 
@@ -107,8 +107,10 @@ of failed migrations, newer-schema rejection), session/folder CRUD and validatio
 names, nested folder cycle prevention, moving sessions, folder-delete promotion and transaction
 rollback, settings round-trip/validation, restart persistence, credential lifecycle/rotation and
 cleanup, credential-store failure without fallback, secret redaction, absence of secret bytes in
-the SQLite file, Telnet negotiation/sending, TACACS send-string/button import and sync
-permissions/package/transport logic.
+the SQLite file, Telnet negotiation/sending, TACACS send-string/button import, sync
+permissions/package/transport logic, and Data Management bulk-delete semantics, credential
+reference cleanup, sync tombstones, WAL-consistent backup/restore validation, safety/rollback,
+reset scope, honest keyring failure reporting, maintenance concurrency and transaction rollback.
 
 ### Custom `PKG_CONFIG_PATH` / sysroot
 
@@ -162,9 +164,17 @@ and `gnome-keyring-daemon` for keyring tests.
 8. Global Sync: create/join a group, manage members, publish versions, export/import packages,
    preview/apply, restore and inspect audit/peer records. Confirm no automated plaintext-TCP peer
    sync is presented as a finished end-user workflow.
-9. About: open the info button in the status bar and verify version/credential-storage notes.
-10. Quit and relaunch: all saved data/settings persist. Check console/log output for errors and
+9. Data Management: verify the displayed paths/counts/status/backup metadata, **Open Data
+   Folder** and **Copy Database Path**; test each confirmed cleanup action (the same session
+   cannot be submitted twice while busy; counts refresh after success); export a backup while WAL
+   data exists and verify no overwrite on an existing path; reject invalid/foreign/corrupt backups;
+   restore a valid backup and verify the safety backup path, closed tabs and reloaded state;
+   exercise **Danger Zone → Reset Application Data** only with typed `DELETE` + second confirm,
+   verify scope text, warning reporting (including unavailable keyring cleanup), cleanup of
+   Kordexa-owned keyring entries only, and the explicit Reload Kordexa flow.
+10. About: open the info button in the status bar and verify version/credential-storage notes.
+11. Quit and relaunch: all saved data/settings persist. Check console/log output for errors and
     confirm no secret values appear.
-11. For packaging verification, follow [LINUX_BUILD.md](LINUX_BUILD.md) or
+12. For packaging verification, follow [LINUX_BUILD.md](LINUX_BUILD.md) or
     [WINDOWS_BUILD.md](WINDOWS_BUILD.md). Report exactly what was built, installed and runtime
     tested on each platform.

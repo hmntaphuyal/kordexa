@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use rusqlite::Connection;
@@ -16,6 +16,7 @@ pub mod settings;
 /// IPC. Migrations run when the database is opened.
 pub struct Database {
     connection: Mutex<Connection>,
+    path: Option<PathBuf>,
 }
 
 impl Database {
@@ -32,6 +33,7 @@ impl Database {
         migrations::run_migrations(&mut connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            path: Some(path.to_path_buf()),
         })
     }
 
@@ -42,7 +44,19 @@ impl Database {
         migrations::run_migrations(&mut connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            path: None,
         })
+    }
+
+    /// Filesystem path of the live SQLite database, or `None` for test-only
+    /// in-memory databases.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// Directory that owns Kordexa's local database, backups and webview data.
+    pub fn data_dir(&self) -> Option<&Path> {
+        self.path.as_deref().and_then(|path| path.parent())
     }
 
     pub fn with_conn<T>(
@@ -56,7 +70,7 @@ impl Database {
     }
 }
 
-fn configure_connection(connection: &Connection, enable_wal: bool) -> Result<(), AppError> {
+pub fn configure_connection(connection: &Connection, enable_wal: bool) -> Result<(), AppError> {
     connection.execute_batch(
         "PRAGMA foreign_keys = ON;
          PRAGMA busy_timeout = 5000;",

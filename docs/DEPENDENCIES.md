@@ -28,9 +28,12 @@ and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | --- | --- | --- |
 | `tauri` | Desktop application framework | MIT OR Apache-2.0 |
 | `tauri-build` | Tauri build script helpers (build dependency) | MIT OR Apache-2.0 |
+| `tauri-plugin-dialog` | Native save/open dialogs invoked from Rust commands | Apache-2.0 OR MIT |
+| `tauri-plugin-opener` | Open/reveal the app-data folder via the OS file manager from Rust | Apache-2.0 OR MIT |
 | `serde` | Serialization for typed commands | MIT OR Apache-2.0 |
-| `rusqlite` (`bundled`) | SQLite persistence via bundled SQLite | MIT |
+| `rusqlite` (`bundled`, `backup`) | SQLite persistence and online backup API via bundled SQLite | MIT |
 | `keyring` | OS credential manager integration (Secret Service, Credential Manager, Keychain) | MIT OR Apache-2.0 |
+| `keyring-core` | Cross-store credential enumeration for positively owned Kordexa cleanup | MIT OR Apache-2.0 |
 | `thiserror` | Typed application error definitions | MIT OR Apache-2.0 |
 | `uuid` (`v4`) | Session/folder IDs and credential references | Apache-2.0 OR MIT |
 | `tokio` | Async runtime, TCP sockets and timers for Telnet | MIT |
