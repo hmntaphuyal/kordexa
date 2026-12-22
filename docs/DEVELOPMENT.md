@@ -54,6 +54,7 @@ npm run typecheck                       # tsc --noEmit
 npm run build                           # type-check + production frontend bundle
 npm run tauri build -- --no-bundle      # native executable without installers
 npm run tauri build -- --bundles deb    # Linux x64 .deb
+npm run tauri build -- --bundles rpm    # Linux x64 .rpm (Tauri Rust RPM bundler)
 npm run tauri build -- --bundles nsis   # Windows x64 NSIS (on Windows)
 ```
 
@@ -61,12 +62,19 @@ Convenience scripts:
 
 ```bash
 ./scripts/verify.sh                     # version check, lint, typecheck, build, fmt, clippy, Rust tests
-./scripts/build-linux.sh                # npm ci + .deb + stage artifacts/
+./scripts/build-linux.sh                # npm ci + .deb + stage artifacts/ (default)
+./scripts/build-linux.sh rpm            # npm ci + .rpm + stage artifacts/
+./scripts/build-linux.sh all            # npm ci + .deb and .rpm + stage artifacts/
+bash scripts/validate-rpm.sh            # validate staged RPM metadata/payload/dependencies
 pwsh ./scripts/build-windows.ps1        # npm ci + NSIS installer + stage artifacts/ on Windows
 node scripts/check-versions.mjs         # verify all version fields agree
-node scripts/stage-artifacts.mjs linux  # or windows
-node scripts/checksums.mjs artifacts    # regenerate artifacts/SHA256SUMS.txt
+node scripts/stage-artifacts.mjs rpm    # or deb/linux/windows/exe
+node scripts/checksums.mjs artifacts --strict
 ```
+
+RPM packaging was implemented after v0.1.0 for the next tagged release; the local RPM can be built
+and validated on Debian without Fedora/RHEL tooling, but native Fedora/RHEL-family runtime testing
+is still pending. See [RPM_PACKAGING.md](RPM_PACKAGING.md).
 
 See [BUILDING.md](BUILDING.md), [LINUX_BUILD.md](LINUX_BUILD.md),
 [WINDOWS_BUILD.md](WINDOWS_BUILD.md) and [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
@@ -100,7 +108,8 @@ cargo audit --file src-tauri/Cargo.lock
 ```
 
 The same lint, typecheck, build, fmt, clippy and test checks run in GitHub Actions
-(`.github/workflows/ci.yml`), with separate Linux and Windows Rust jobs.
+(`.github/workflows/ci.yml`), with separate Linux and Windows Rust jobs plus Linux
+`.deb`/`.rpm` and Windows NSIS packaging jobs.
 
 Rust tests cover schema migrations (fresh, idempotent, upgrade with data preservation, rollback
 of failed migrations, newer-schema rejection), session/folder CRUD and validation, duplicate
@@ -175,6 +184,7 @@ and `gnome-keyring-daemon` for keyring tests.
 10. About: open the info button in the status bar and verify version/credential-storage notes.
 11. Quit and relaunch: all saved data/settings persist. Check console/log output for errors and
     confirm no secret values appear.
-12. For packaging verification, follow [LINUX_BUILD.md](LINUX_BUILD.md) or
-    [WINDOWS_BUILD.md](WINDOWS_BUILD.md). Report exactly what was built, installed and runtime
-    tested on each platform.
+12. For packaging verification, follow [LINUX_BUILD.md](LINUX_BUILD.md),
+    [RPM_PACKAGING.md](RPM_PACKAGING.md) or [WINDOWS_BUILD.md](WINDOWS_BUILD.md). Report exactly
+    what was built, installed and runtime tested on each platform; RPM is built and
+    metadata-validated locally but native Fedora/RHEL-family runtime testing is pending.

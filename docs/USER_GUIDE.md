@@ -1,5 +1,47 @@
 # Kordexa User Guide
 
+## Download and Install
+
+The current published release is **v0.1.0**. Use the version-independent
+[latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) to find the newest
+release, and download assets only from the official GitHub Release.
+
+| Platform | Download | Install / notes |
+| --- | --- | --- |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.1.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa_0.1.0_amd64.deb) | `sudo apt install ./Kordexa_0.1.0_amd64.deb` |
+| Linux x64 — Fedora/RHEL-family | **Not published in v0.1.0** | RPM packaging is implemented after v0.1.0 for the next tagged release; a local build can be installed with `sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm`. No RPM asset exists on the v0.1.0 release yet |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/SHA256SUMS.txt) | Verify downloaded files before installing |
+| All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
+
+### Verify downloads and signing status
+
+All current Kordexa builds are **unsigned**: no Windows Authenticode, GPG package signature or
+Linux repository signing is configured. SmartScreen or package tools may warn that the publisher
+is unknown. On Linux, download the installers and `SHA256SUMS.txt` into one directory and run:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+To verify only the file you downloaded, use `sha256sum -c --ignore-missing SHA256SUMS.txt`. On
+Windows PowerShell, compare:
+
+```powershell
+(Get-FileHash .\Kordexa-Setup-x64.exe -Algorithm SHA256).Hash.ToLower()
+```
+
+with the matching line in `SHA256SUMS.txt`. A SHA-256 checksum verifies file integrity and that
+the bytes match the published checksum file; it is **not** a digital signature and does not prove
+who built or signed the artifact.
+
+On Debian/Ubuntu, uninstall with `sudo apt remove kordexa` (or `sudo apt purge kordexa`). On
+Fedora/RHEL-family systems (after RPM publication or from a local build), uninstall with
+`sudo dnf remove kordexa`. Application data in the platform app-data directory is intentionally
+left behind on uninstall; use **Settings → Danger Zone → Reset Application Data** before
+uninstalling to clear Kordexa-owned data and credentials. See [RPM_PACKAGING.md](RPM_PACKAGING.md)
+and [LINUX_BUILD.md](LINUX_BUILD.md) for packaging and verification details.
+
 ## Saved Sessions & Telnet
 
 1. Click **New session** (`+`) in the Session Manager or header to save a Telnet device.

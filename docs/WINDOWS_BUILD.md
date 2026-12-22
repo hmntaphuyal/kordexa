@@ -69,7 +69,9 @@ for `org.kordexa.desktop` manually if a complete data wipe is desired.
 Native Windows installation, uninstallation and runtime testing **must** be performed on a real
 Windows 10/11 x64 machine or VM before describing a release as Windows-verified. Minimum checks:
 
-1. Verify `SHA256SUMS.txt` and confirm the installer is named `Kordexa-Setup-x64.exe`.
+1. Verify the SHA-256 checksum against `SHA256SUMS.txt` and confirm the installer is named
+   `Kordexa-Setup-x64.exe`. The installer is unsigned; note any SmartScreen warning. A SHA-256
+   checksum is an integrity check, not a digital signature.
 2. Run the installer as a standard user; confirm install location, Start Menu shortcut and
    uninstall entry.
 3. Launch Kordexa; confirm the window opens with the Kordexa icon and title.
@@ -91,12 +93,17 @@ Windows 10/11 x64 machine or VM before describing a release as Windows-verified.
 ## Automated Windows build (recommended release path)
 
 `.github/workflows/build-windows.yml` runs on `windows-latest` using the native MSVC toolchain,
-builds only the NSIS bundle, stages `Kordexa-Setup-x64.exe` and uploads it as a workflow artifact.
-The tagged release workflow calls it and publishes the staged installer together with the Linux
-`.deb` and `SHA256SUMS.txt`.
+builds only the NSIS bundle, stages `Kordexa-Setup-x64.exe`, validates its generated
+`SHA256SUMS.txt` entry and uploads it as a workflow artifact. The tagged release workflow calls
+it, verifies all three installers are present (`.deb`, `.rpm`, `.exe`), regenerates/verifies
+`SHA256SUMS.txt` for those actual artifacts, and publishes the staged installer together with the
+Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. RPM packaging was added after v0.1.0, so the v0.1.0
+release contains `.deb`, `.exe` and `SHA256SUMS.txt` only; the next tagged release is expected to
+include the RPM after native runtime validation.
 
 This is the reliable release path because it uses native MSVC/Windows SDK/NSIS tooling and leaves
-runtime verification to a Windows runner or machine.
+runtime verification to a Windows runner or machine. The published installer is unsigned; verify
+its SHA-256 digest against the release `SHA256SUMS.txt` (a checksum, not a digital signature).
 
 ## Linux-to-Windows cross-compilation investigation
 

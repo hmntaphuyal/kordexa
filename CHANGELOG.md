@@ -5,6 +5,45 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Fedora/RHEL-family RPM packaging for x86_64, implemented after the v0.1.0 release for the next
+  tagged release (not part of the published v0.1.0 assets):
+  - Tauri 2 `rpm` bundle target configured in `src-tauri/tauri.conf.json` with Epoch 0, Release 1,
+    the shared desktop entry template, Apache-2.0 license and third-party notices, and validated
+    runtime package dependencies (`webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`,
+    `glib2`, `gdk-pixbuf2`, `cairo`, `dbus-libs`, `libgcc`, `glibc`).
+  - `scripts/build-linux.sh` supports `deb` (default), `rpm` and `all` targets; builds the RPM on
+    Debian/Ubuntu with Tauri's Rust RPM bundler (no `rpmbuild` required) and normalizes packaged
+    input modes with `umask 022` so the RPM uses `0755` executables/directories and `0644` data
+    files. `.deb` builds do not require RPM tooling.
+  - `scripts/validate-rpm.sh` validates RPM metadata, exact payload, runtime dependencies,
+    `root:root` ownership/modes, desktop entry, license/notices contents and internal digests
+    without installing the package, plus optional `rpmlint` when available.
+  - Shared expected-artifact checksum logic (`scripts/lib/release-artifacts.mjs`) and
+    `scripts/checksums.mjs` now hash only the actual expected installers (`.deb`, `.rpm`, `.exe`),
+    sort deterministically, fail on missing expected artifacts, and verify the generated
+    `SHA256SUMS.txt`. `scripts/validate-artifacts.mjs` rejects unexpected/missing/misnamed release
+    files, and `scripts/stage-artifacts.mjs` supports `deb|linux|rpm|windows|exe` with exact
+    filename validation.
+  - Linux CI has separate `.deb` and `.rpm` build/validation/upload jobs. The tagged release
+    workflow downloads all three installers, validates exact filenames and strict checksums,
+    insists on all expected artifacts, refuses duplicate/incomplete releases, verifies draft
+    assets before publishing, and keeps `contents: write` limited to the publish job.
+  - Release-notes template (`docs/release-notes/TEMPLATE.md`) and renderer require What's New,
+    a Downloads table with actual release links, Debian/Ubuntu and RPM-family install commands,
+    Windows installer guidance, unsigned-build transparency, and an explanation that SHA-256
+    checksums are not digital signatures. Documentation updated for platform/download status,
+    current v0.1.0 release assets, and the distinction between implemented RPM packaging and
+    pending native Fedora/RHEL-family runtime validation/publication.
+  - Local verification: RPM `Kordexa-0.1.0-1.x86_64.rpm` built on Debian 13 and validated with
+    `rpm -qip`/`rpm -qpl`/`rpm -qpR`/`rpm -qp --dump`/`rpm -Kv`, `desktop-file-validate` and
+    `sha256sum -c artifacts/SHA256SUMS.txt`; `rpmlint` was not available locally. Native
+    Fedora/RHEL-family install/launch/upgrade/remove testing remains pending, and the RPM is not
+    published on the v0.1.0 GitHub Release.
+
 ## [0.1.0] - 2026-12-20
 
 First public pre-1.0 release, consolidating Milestones 1–12.

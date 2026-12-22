@@ -34,6 +34,7 @@
     "active": true,
     "targets": [
       "deb",
+      "rpm",
       "nsis"
     ],
     "category": "DeveloperTool",
@@ -60,6 +61,27 @@
         "desktopTemplate": "../packaging/linux/kordexa.desktop.hbs",
         "files": {
           "/usr/share/doc/kordexa/copyright": "../LICENSE",
+          "/usr/share/doc/kordexa/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
+        }
+      },
+      "rpm": {
+        "epoch": 0,
+        "release": "1",
+        "desktopTemplate": "../packaging/linux/kordexa.desktop.hbs",
+        "depends": [
+          "webkit2gtk4.1",
+          "javascriptcoregtk4.1",
+          "gtk3",
+          "libsoup3",
+          "glib2",
+          "gdk-pixbuf2",
+          "cairo",
+          "dbus-libs",
+          "libgcc",
+          "glibc"
+        ],
+        "files": {
+          "/usr/share/licenses/kordexa/LICENSE": "../LICENSE",
           "/usr/share/doc/kordexa/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
         }
       }

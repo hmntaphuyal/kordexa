@@ -29,8 +29,23 @@ jobs:
       - run: node scripts/check-versions.mjs
       - name: Build NSIS installer
         run: npm run tauri build -- --bundles nsis
-      - name: Stage release artifact
-        run: node scripts/stage-artifacts.mjs windows
+      - name: Stage and validate Windows installer artifact
+        shell: pwsh
+        run: |
+          node scripts/stage-artifacts.mjs windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/validate-artifacts.mjs artifacts --allow-partial
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $artifact = "artifacts/Kordexa-Setup-x64.exe"
+          if (-not (Test-Path $artifact)) { throw "Missing $artifact" }
+          if ((Get-Item $artifact).Length -le 0) { throw "Empty $artifact" }
+          $entry = Get-Content artifacts/SHA256SUMS.txt |
+            Where-Object { $_ -match 'Kordexa-Setup-x64\.exe$' } |
+            Select-Object -First 1
+          if (-not $entry) { throw "Missing checksum entry for Kordexa-Setup-x64.exe" }
+          $expected = ($entry -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Checksum mismatch for $artifact" }
       - uses: actions/upload-artifact@v4
         with:
           name: kordexa-windows-nsis

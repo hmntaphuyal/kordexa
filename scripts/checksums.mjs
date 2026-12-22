@@ -1,28 +1,35 @@
 #!/usr/bin/env node
-// Writes SHA256SUMS.txt for all files in a directory (default: artifacts).
+// Generates and verifies SHA256SUMS.txt for the Kordexa release installers.
+// Only the known release artifacts for the current project version are
+// included; unrelated files are ignored unless --strict is passed.
 
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import {
+  CHECKSUM_FILE,
+  REPO_ROOT,
+  releaseArtifactSpecs,
+  writeChecksums,
+} from './lib/release-artifacts.mjs';
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const directory = resolve(root, process.argv[2] ?? 'artifacts');
-const files = readdirSync(directory)
-  .filter((name) => name !== 'SHA256SUMS.txt')
-  .map((name) => resolve(directory, name))
-  .filter((path) => statSync(path).isFile())
-  .sort();
+const args = process.argv.slice(2);
+const strict = args.includes('--strict');
+const positional = args.filter((arg) => !arg.startsWith('--'));
+const directory = resolve(REPO_ROOT, positional[0] ?? 'artifacts');
 
-if (files.length === 0) {
-  console.error(`No release artifacts found in ${directory}.`);
+try {
+  const specs = releaseArtifactSpecs(REPO_ROOT);
+  const result = writeChecksums(directory, { specs, requireAll: true, strict });
+  if (result.missing.length > 0) {
+    throw new Error(`Missing expected release artifacts: ${result.missing.join(', ')}`);
+  }
+  console.log(
+    `Wrote and verified ${result.output} for Kordexa ${specs.version}:\n${result.artifactNames
+      .sort()
+      .map((name) => `  ${name}`)
+      .join('\n')}`,
+  );
+  console.log(`Checksum file: ${resolve(directory, CHECKSUM_FILE)}`);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
-
-const lines = files.map((path) => {
-  const digest = createHash('sha256').update(readFileSync(path)).digest('hex');
-  return `${digest}  ${basename(path)}`;
-});
-const output = resolve(directory, 'SHA256SUMS.txt');
-writeFileSync(output, `${lines.join('\n')}\n`);
-console.log(`Wrote ${output}`);

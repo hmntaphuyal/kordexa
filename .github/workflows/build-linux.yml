@@ -31,12 +31,61 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: node scripts/check-versions.mjs
-      - name: Build Debian package
-        run: npm run tauri build -- --bundles deb
-      - name: Stage release artifact
-        run: node scripts/stage-artifacts.mjs linux
+      - name: Build and stage Debian package
+        run: bash scripts/build-linux.sh --skip-install deb
+      - name: Validate Debian package artifact
+        run: |
+          node scripts/validate-artifacts.mjs artifacts --allow-partial
+          VERSION="$(node -p "require('./package.json').version")"
+          test -f "artifacts/Kordexa_${VERSION}_amd64.deb"
+          dpkg-deb -I "artifacts/Kordexa_${VERSION}_amd64.deb"
+          dpkg-deb -c "artifacts/Kordexa_${VERSION}_amd64.deb"
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: kordexa-linux-deb
           path: artifacts/Kordexa_*.deb
+          if-no-files-found: error
+
+  linux-rpm:
+    name: Linux x64 RPM package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file libssl-dev libxdo-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install RPM validation tools (RPM build itself uses Tauri's Rust bundler)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: node scripts/check-versions.mjs
+      - name: Build and stage RPM package
+        run: bash scripts/build-linux.sh --skip-install rpm
+      - name: Validate RPM package artifact
+        run: |
+          node scripts/validate-artifacts.mjs artifacts --allow-partial
+          VERSION="$(node -p "require('./package.json').version")"
+          RPM_RELEASE="$(node -p "require('./src-tauri/tauri.conf.json').bundle.linux.rpm.release || '1'")"
+          test -f "artifacts/Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm"
+          bash scripts/validate-rpm.sh "artifacts/Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm"
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kordexa-linux-rpm
+          path: artifacts/Kordexa-*.rpm
           if-no-files-found: error

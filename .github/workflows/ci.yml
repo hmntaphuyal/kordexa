@@ -80,6 +80,14 @@ jobs:
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
+  package-linux:
+    name: Linux installers (.deb and .rpm)
+    uses: ./.github/workflows/build-linux.yml
+
+  package-windows:
+    name: Windows installer (.exe)
+    uses: ./.github/workflows/build-windows.yml
+
   rust-windows:
     name: Rust Windows (fmt, clippy, test)
     runs-on: windows-latest

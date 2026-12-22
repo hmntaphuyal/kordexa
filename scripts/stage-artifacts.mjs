@@ -1,30 +1,48 @@
 #!/usr/bin/env node
-// Copies a built installer into artifacts/ using the public release filename
-// and regenerates artifacts/SHA256SUMS.txt from every staged artifact.
+// Copies a built installer into artifacts/ under its stable public release
+// filename and updates artifacts/SHA256SUMS.txt with only known Kordexa release
+// files for the current project version.
 
-import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  REPO_ROOT,
+  releaseArtifactSpecs,
+  writeChecksums,
+} from './lib/release-artifacts.mjs';
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const platform = process.argv[2];
-if (platform !== 'linux' && platform !== 'windows') {
-  console.error('Usage: node scripts/stage-artifacts.mjs <linux|windows>');
+const platformArg = process.argv[2];
+const platformAliases = {
+  linux: 'deb',
+  deb: 'deb',
+  rpm: 'rpm',
+  windows: 'exe',
+  exe: 'exe',
+};
+const platform = platformAliases[platformArg];
+if (!platform) {
+  console.error(
+    'Usage: node scripts/stage-artifacts.mjs <deb|linux|rpm|windows|exe>',
+  );
   process.exit(1);
 }
 
-const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-const version = packageJson.version;
-const artifactsDir = resolve(root, 'artifacts');
+const specs = releaseArtifactSpecs(REPO_ROOT);
+const artifactsDir = resolve(REPO_ROOT, 'artifacts');
+const expectedNames = Object.fromEntries(
+  specs.artifacts.map((artifact) => [artifact.key, artifact.name]),
+);
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
 
 function findFiles(dir, extension) {
   if (!existsSync(dir)) {
@@ -47,34 +65,55 @@ function newest(files) {
   return files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
 
-let source;
-let destinationName;
 const targetRoots = [
-  resolve(root, 'src-tauri/target'),
-  resolve(root, 'src-tauri/target/x86_64-pc-windows-msvc'),
+  resolve(REPO_ROOT, 'src-tauri/target'),
+  resolve(REPO_ROOT, 'src-tauri/target/x86_64-pc-windows-msvc'),
 ];
 
-if (platform === 'linux') {
+function bundleCandidates(bundleDir, extension) {
   const candidates = targetRoots
-    .map((dir) => newest(findFiles(resolve(dir, 'release/bundle/deb'), '.deb')))
+    .map((dir) => newest(findFiles(resolve(dir, 'release/bundle', bundleDir), extension)))
     .filter(Boolean);
-  source = newest(candidates);
+  return newest(candidates);
+}
+
+let source;
+let destinationName;
+
+if (platform === 'deb') {
+  source = bundleCandidates('deb', '.deb');
   if (!source) {
-    console.error('No Debian package found under src-tauri/target/release/bundle/deb.');
-    process.exit(1);
+    fail('No Debian package found under src-tauri/target/release/bundle/deb.');
   }
-  const name = basename(source);
-  destinationName = name.startsWith('Kordexa_') ? name : `Kordexa_${version}_amd64.deb`;
+  destinationName = expectedNames.deb;
+  if (basename(source) !== destinationName) {
+    fail(
+      `Unexpected Debian package filename '${basename(source)}'; expected '${destinationName}'.`,
+    );
+  }
+} else if (platform === 'rpm') {
+  source = bundleCandidates('rpm', '.rpm');
+  if (!source) {
+    fail('No RPM package found under src-tauri/target/release/bundle/rpm.');
+  }
+  destinationName = expectedNames.rpm;
+  if (basename(source) !== destinationName) {
+    fail(
+      `Unexpected RPM package filename '${basename(source)}'; expected '${destinationName}'.`,
+    );
+  }
 } else {
-  const candidates = targetRoots
-    .map((dir) => newest(findFiles(resolve(dir, 'release/bundle/nsis'), '.exe')))
-    .filter(Boolean);
-  source = newest(candidates);
+  source = bundleCandidates('nsis', '.exe');
   if (!source) {
-    console.error('No NSIS installer found under a release bundle/nsis directory.');
-    process.exit(1);
+    fail('No NSIS installer found under a release bundle/nsis directory.');
   }
-  destinationName = 'Kordexa-Setup-x64.exe';
+  const expectedSourceName = `Kordexa_${specs.version}_x64-setup.exe`;
+  if (basename(source) !== expectedSourceName) {
+    fail(
+      `Unexpected NSIS installer filename '${basename(source)}'; expected '${expectedSourceName}'.`,
+    );
+  }
+  destinationName = expectedNames.exe;
 }
 
 mkdirSync(artifactsDir, { recursive: true });
@@ -82,18 +121,20 @@ const destination = resolve(artifactsDir, destinationName);
 if (resolve(source) !== destination) {
   copyFileSync(source, destination);
 }
+if (!statSync(destination).isFile() || statSync(destination).size === 0) {
+  fail(`Staged artifact is missing or empty: ${destination}`);
+}
 console.log(`Staged ${platform} artifact: ${destination}`);
 
-const staged = readdirSync(artifactsDir)
-  .filter((name) => name !== 'SHA256SUMS.txt')
-  .map((name) => resolve(artifactsDir, name))
-  .filter((path) => statSync(path).isFile())
-  .sort();
-
-const checksumLines = staged.map((path) => {
-  const hash = createHash('sha256').update(readFileSync(path)).digest('hex');
-  return `${hash}  ${basename(path)}`;
-});
-const checksumPath = resolve(artifactsDir, 'SHA256SUMS.txt');
-writeFileSync(checksumPath, `${checksumLines.join('\n')}\n`);
-console.log(`Wrote ${checksumPath}`);
+try {
+  const result = writeChecksums(artifactsDir, {
+    specs,
+    requireAll: false,
+    strict: false,
+  });
+  console.log(
+    `Wrote and verified ${result.output} (${result.artifactNames.length} artifact(s))`,
+  );
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}

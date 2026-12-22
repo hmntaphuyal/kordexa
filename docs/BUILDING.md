@@ -4,12 +4,13 @@ Kordexa is a Tauri 2 desktop application with a Vite/React/TypeScript frontend a
 backend. Builds are reproducible from the committed `package-lock.json` and
 `src-tauri/Cargo.lock`.
 
-## Supported build hosts (v0.1.0)
+## Supported build hosts
 
 | Host | Release output | Status |
 | --- | --- | --- |
-| Ubuntu/Debian x64 | `Kordexa_0.1.0_amd64.deb` | Supported, built and smoke-tested locally in this repository checkout |
-| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for the native Windows GitHub Actions runner; locally cross-built at `artifacts/Kordexa-Setup-x64.exe` for packaging verification only (not Windows-tested) |
+| Ubuntu/Debian x64 | `Kordexa_0.1.0_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.1.0 release |
+| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.1.0-1.x86_64.rpm` | Implemented after v0.1.0 for the next tagged release; built and metadata/payload-validated locally without Fedora/RHEL tooling; **not published in v0.1.0** and not runtime-tested on Fedora/RHEL-family |
+| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for the native Windows GitHub Actions runner; locally cross-built at `artifacts/Kordexa-Setup-x64.exe` for packaging verification only (not Windows-tested); the v0.1.0 release includes the Windows installer |
 | macOS | Source only | Not packaged or tested for v0.1.0 |
 
 ## Prerequisites
@@ -21,6 +22,7 @@ backend. Builds are reproducible from the committed `package-lock.json` and
 Platform setup and packaging details:
 
 - [Linux build and packaging](LINUX_BUILD.md)
+- [RPM packaging (Fedora/RHEL-family)](RPM_PACKAGING.md)
 - [Windows build and NSIS installer](WINDOWS_BUILD.md)
 - [Development guide](DEVELOPMENT.md)
 
@@ -34,6 +36,9 @@ npm run build
 
 # Linux x64 .deb
 npm run tauri build -- --bundles deb
+
+# Linux x64 .rpm (no rpmbuild required; built with Tauri's Rust RPM bundler)
+npm run tauri build -- --bundles rpm
 
 # Windows x64 NSIS installer (run on Windows)
 npm run tauri build -- --bundles nsis
@@ -49,10 +54,13 @@ frontend build above is useful when validating the frontend independently.
 | `node scripts/check-versions.mjs` | Verifies `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json` versions agree |
 | `node scripts/check-versions.mjs --tag v0.1.0` | Also verifies a release tag matches the project version |
 | `./scripts/verify.sh` | Runs version check, lint, typecheck, production frontend build, `cargo fmt --check`, clippy and Rust tests |
-| `./scripts/build-linux.sh` | Runs `npm ci`, verifies versions and builds/stages the `.deb` |
+| `./scripts/build-linux.sh [deb\|rpm\|all] [--skip-install]` | Runs `npm ci` (unless skipped), verifies versions and builds/stages the selected Linux package(s); default is `deb` |
+| `bash scripts/validate-rpm.sh [path]` | Validates an RPM's metadata, exact payload, runtime dependencies, file modes/ownership, desktop entry, license/notices and internal digests using rpm query tools with a temporary rpmdb; runs `rpmlint` when available |
 | `pwsh ./scripts/build-windows.ps1` | Runs `npm ci`, verifies versions and builds/stages `Kordexa-Setup-x64.exe` on Windows |
-| `node scripts/stage-artifacts.mjs <linux\|windows>` | Copies the built installer into `artifacts/` under its public release filename and writes `artifacts/SHA256SUMS.txt` |
-| `node scripts/checksums.mjs artifacts` | Regenerates `SHA256SUMS.txt` for all files in `artifacts/` |
+| `node scripts/stage-artifacts.mjs <deb\|linux\|rpm\|windows\|exe>` | Copies the built installer into `artifacts/` under its expected public release filename (fails on a filename mismatch) and updates `artifacts/SHA256SUMS.txt` for known artifacts present |
+| `node scripts/checksums.mjs artifacts [--strict]` | Regenerates `SHA256SUMS.txt` from the three expected release artifacts only, fails if any expected artifact is missing, verifies hashes, and with `--strict` rejects unrelated entries |
+| `node scripts/validate-artifacts.mjs [dir] [--allow-partial]` | Checks exact expected filenames/presence, rejects unexpected files, and requires all three artifacts unless `--allow-partial` is used |
+| `node scripts/render-release-notes.mjs v<version> [out]` | Renders versioned release notes (or `docs/release-notes/TEMPLATE.md`) and checks required sections/install commands/checksum-signing wording |
 
 Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored by Git.
 
@@ -60,12 +68,16 @@ Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored 
 
 | Platform | Public filename | Tauri bundle source |
 | --- | --- | --- |
-| Linux x64 | `Kordexa_0.1.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
+| Linux x64 (Debian/Ubuntu) | `Kordexa_0.1.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
+| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.1.0-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
 | Windows x64 | `Kordexa-Setup-x64.exe` | `src-tauri/target/release/bundle/nsis/` |
 
-The Windows workflow copies Tauri's generated `*-setup.exe` to the stable public filename
-`Kordexa-Setup-x64.exe`. Linux RPM output is intentionally excluded from all build and release
-workflows; see [RPM_PACKAGING.md](RPM_PACKAGING.md).
+The staging script verifies that Tauri's generated `.deb`, `.rpm` and NSIS filenames exactly
+match the expected public names (the Windows workflow copies Tauri's
+`Kordexa_0.1.0_x64-setup.exe` to `Kordexa-Setup-x64.exe`). The RPM is built and validated by the
+current Linux build/RPM jobs and is expected by the release workflow, but it is **not an asset of
+the v0.1.0 release**; see [RPM_PACKAGING.md](RPM_PACKAGING.md). `SHA256SUMS.txt` covers only the
+actual expected installers for the current version and fails if an expected installer is missing.
 
 ## Icon regeneration
 
@@ -104,4 +116,7 @@ install/uninstall and runtime testing, so it is not used for published Windows r
 - Keep `package-lock.json` and `src-tauri/Cargo.lock` committed.
 - Install frontend dependencies with `npm ci` in CI and release workflows.
 - Use `node scripts/check-versions.mjs --tag "$GITHUB_REF_NAME"` before publishing.
+- RPM output inherits source file modes; `scripts/build-linux.sh` uses `umask 022` and normalizes
+  packaged input permissions (`0755` executable, `0644` data) so local umasks do not leak into the
+  package.
 - Do not commit build directories, generated installers, local databases, logs or machine paths.

@@ -1,43 +1,189 @@
-# Future RPM Packaging Path (Document-Only)
+# RPM Packaging (Fedora / RHEL-family)
 
-> **Status: not implemented, not built, not tested and not published in v0.1.0.**
-> No RPM artifact is produced by CI or the release workflow. Do not claim RPM support for a
-> Kordexa release until a distribution-native package has been built, installed, upgraded and
-> removed on a clean RPM-based system.
+## Status
 
-## Why RPM is deferred
+RPM packaging is **implemented in the repository for the next tagged release**, but it is **not
+part of the published v0.1.0 GitHub Release**. There is currently no RPM asset on GitHub and this
+repository does not advertise RPM as a published release until a real RPM asset exists.
 
-Kordexa v0.1.0 releases are validated for Linux through the Debian `.deb` package. RPM ecosystems
-(Fedora, RHEL/Rocky/Alma, openSUSE) have different runtime packages, desktop database practices,
-WebKitGTK library naming and signing policies. Shipping an untested RPM would create a false
-compatibility claim and add release risk.
+What has been done in this repository:
 
-## Planned approach
+- `src-tauri/tauri.conf.json` enables the `rpm` bundle target and configures RPM metadata, the
+  shared desktop entry, license/notices files and runtime package dependencies.
+- `scripts/build-linux.sh` can build and stage the RPM on Debian/Ubuntu (`./scripts/build-linux.sh
+  rpm` or `all`); the default remains the Debian `.deb` so `.deb` builds do not require RPM tools.
+- `.github/workflows/build-linux.yml` has a separate RPM build/validation job that uploads the RPM
+  as a workflow artifact. The tagged release workflow expects `.deb`, `.rpm`, `.exe` and
+  `SHA256SUMS.txt`, validates exact filenames and rejects missing artifacts.
+- A local RPM was built on Debian 13 with `Kordexa-0.1.0-1.x86_64.rpm` metadata and payload
+  validated by `scripts/validate-rpm.sh` (including `rpm -qp*`, digest checks and
+  `desktop-file-validate`). The local build is ignored by Git and was not published.
 
-Tauri 2 can emit an RPM bundle from a Linux host with `rpmbuild` available:
+What is still pending:
+
+- **Native Fedora/RHEL-family runtime verification**: install, launch, desktop integration,
+  SQLite/keyring behavior, upgrade and removal on clean Fedora and EPEL 10-family systems have not
+  been performed. Do not describe the RPM as distribution-verified yet.
+- Publishing an RPM asset with a future tagged release (the v0.1.0 tag/release must not be
+  modified).
+- `rpmlint` was not installed in the local Debian build environment; it is run automatically by
+  `scripts/validate-rpm.sh` when available. CI/release builds will report the same boundary.
+
+## Target distributions
+
+The RPM declares `webkit2gtk4.1` and `javascriptcoregtk4.1` as runtime dependencies. Those package
+names are provided by recent Fedora releases (for example Fedora 44/45) and by EPEL 10 for
+RHEL/Rocky/AlmaLinux 10-family systems. EPEL 8/9 do not provide `webkit2gtk4.1`, so they are not
+supported targets for this package. openSUSE or other RPM ecosystems are not tested or claimed.
+
+Build on a modern glibc distribution (the local reference build was produced on Debian 13 x86_64)
+and validate on each target distribution before publishing it for that target. The RPM is
+x86_64-only and does not replace the Debian `.deb` or Windows installer.
+
+## Build without Fedora/RHEL tooling
+
+Tauri 2's RPM bundler uses the Rust `rpm` crate to write the `.rpm` directly; it does **not**
+require `rpmbuild`, and the package can be built on Debian/Ubuntu. The repository scripts:
 
 ```bash
-# FUTURE / UNTESTED — do not enable in release automation yet
-sudo apt-get install -y rpm
+# Build only the RPM (after `npm ci` once)
+./scripts/build-linux.sh rpm --skip-install
+
+# Or build and stage both Linux packages
+./scripts/build-linux.sh all --skip-install
+
+# Or invoke Tauri directly
 npm run tauri build -- --bundles rpm
+node scripts/stage-artifacts.mjs rpm
 ```
 
-Before enabling it, a future release should:
+Outputs:
 
-1. Add an explicit `bundle.linux.rpm` configuration in `src-tauri/tauri.conf.json` with verified
-   `depends`, desktop file, license placement and icon installation.
-2. Choose a target baseline (for example Fedora current stable and one Enterprise Linux rebuild)
-   and document the required WebKitGTK 4.1 runtime package names.
-3. Build on a native runner or distribution container for each supported RPM target.
-4. Verify `rpm -qip`, `rpm -qlp`, `rpm -K` (if signed), install, launch, upgrade and erase on clean
-   VMs.
-5. Add an RPM job only alongside that verification, upload its checksum and document signing
-   status honestly. Keep the release workflow free of untested RPM files until these steps pass.
+- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.1.0-1.x86_64.rpm`
+- Public staged artifact for the current version: `artifacts/Kordexa-0.1.0-1.x86_64.rpm`
+- Shared checksum file: `artifacts/SHA256SUMS.txt`
 
-## Current guarantees
+`scripts/build-linux.sh` sets `umask 022` for Linux builds and normalizes the packaged input modes
+before the RPM build. Tauri's RPM bundler inherits file permissions from the source filesystem, so
+this keeps the package deterministic with `0755` executables/directories and `0644` data files
+instead of leaking a permissive local umask.
 
-- `.github/workflows/build-linux.yml` builds only `--bundles deb`.
-- `.github/workflows/release.yml` publishes only `Kordexa_*.deb`, `Kordexa-Setup-x64.exe` and
-  `SHA256SUMS.txt`.
-- `src-tauri/tauri.conf.json` lists only `deb` and `nsis` targets.
-- `docs/LINUX_BUILD.md` and `README.md` state clearly that RPM is not published.
+## Package configuration
+
+`src-tauri/tauri.conf.json` configures the RPM bundle with:
+
+- `bundle.targets`: `deb`, `rpm`, `nsis`
+- `bundle.linux.rpm.epoch`: `0`
+- `bundle.linux.rpm.release`: `1`
+- `bundle.linux.rpm.desktopTemplate`: `../packaging/linux/kordexa.desktop.hbs` (the same template
+  used by the `.deb`, installed as `/usr/share/applications/Kordexa.desktop`)
+- `bundle.linux.rpm.depends`:
+  `webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`, `glib2`, `gdk-pixbuf2`, `cairo`,
+  `dbus-libs`, `libgcc`, `glibc`
+- `bundle.linux.rpm.files`:
+  - `/usr/share/licenses/kordexa/LICENSE` (repository `LICENSE`, Apache-2.0)
+  - `/usr/share/doc/kordexa/THIRD_PARTY_NOTICES.md`
+
+Observed metadata in the local build (`rpm -qpi`/`rpm -qp --queryformat`):
+
+- Name: `kordexa`
+- Epoch: `0`, Version: `0.1.0`, Release: `1`, Architecture: `x86_64`
+- License: `Apache-2.0`
+- URL: `https://github.com/hmntaphuyal/kordexa`
+- Summary/Description: from the Tauri product metadata
+- Vendor/Packager: empty; Group: `Unspecified` (the Tauri RPM bundler does not expose
+  vendor/packager/group configuration, so do not expect these fields to be populated)
+- Signature: none (unsigned)
+
+Observed installed payload:
+
+- `/usr/bin/kordexa` (x86_64 ELF executable)
+- `/usr/lib/Kordexa/gstreamer-1.0/libgsttauriasset.so` (Tauri asset protocol helper)
+- `/usr/share/applications/Kordexa.desktop` (`Exec=kordexa`, `Icon=kordexa`,
+  `StartupWMClass=kordexa`, `Categories=Network;`, `Terminal=false`)
+- Hicolor icons at `32x32`, `64x64`, `128x128`, `256x256@2` and `512x512` under
+  `/usr/share/icons/hicolor/<size>/apps/kordexa.png`
+- `/usr/share/licenses/kordexa/LICENSE`
+- `/usr/share/doc/kordexa/THIRD_PARTY_NOTICES.md`
+
+Observed dependency relationship (`rpm -qpR` in the local build) contains the configured package
+names above, plus the soname requirements `libgtk-3.so.0()(64bit)` and
+`libwebkit2gtk-4.1.so.0()(64bit)` and standard `rpmlib(...)` capability tags. No `-devel`/`-dev`
+packages are required. The validation script checks that all configured runtime dependencies are
+present and that no development package dependency leaks in.
+
+Observed file permissions/ownership (`rpm -qp --dump`): directories `0755`, executables
+`/usr/bin/kordexa` and `libgsttauriasset.so` `0755`, data/icon/desktop/license files `0644`, all
+owned by `root:root`, with no setuid/setgid/sticky bits.
+
+## Validate the RPM without installing it
+
+On Debian/Ubuntu, install the query/validation tools (they are not needed to build, only to
+inspect):
+
+```bash
+sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
+bash scripts/validate-rpm.sh artifacts/Kordexa-0.1.0-1.x86_64.rpm
+```
+
+The script uses a temporary rpmdb (no root/host rpm database writes) and verifies:
+
+1. Header metadata (`Name`, `Epoch`, `Version`, `Release`, `Architecture`, `License`, `URL`,
+   summary/description).
+2. Exact runtime file list and absence of development files.
+3. Configured runtime dependencies, WebKitGTK 4.1 requirement and no `-devel`/`-dev` packages.
+4. `root:root` ownership and `0755`/`0644` modes with no group/world writable entries.
+5. Extracted desktop entry via `desktop-file-validate`, executable format (`file`) and exact
+   `LICENSE`/`THIRD_PARTY_NOTICES.md` contents.
+6. RPM internal digests via `rpm --dbpath <temp> -Kv` (an unsigned package still has valid header
+   and payload digests).
+7. Optional `rpmlint` errors when `rpmlint` is installed (warnings are printed; local runs may
+   report that `rpmlint` is unavailable).
+
+Manual inspection commands:
+
+```bash
+rpm -qip artifacts/Kordexa-0.1.0-1.x86_64.rpm
+rpm -qpl artifacts/Kordexa-0.1.0-1.x86_64.rpm
+rpm -qpR artifacts/Kordexa-0.1.0-1.x86_64.rpm
+rpm -qp --dump artifacts/Kordexa-0.1.0-1.x86_64.rpm
+(cd artifacts && sha256sum -c SHA256SUMS.txt)
+```
+
+## Install / remove on Fedora / RHEL-family
+
+This command applies to a local build or to the RPM asset of a future tagged release; there is
+**no RPM asset on the v0.1.0 release**:
+
+```bash
+sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm
+kordexa
+sudo dnf remove kordexa
+```
+
+The package is unsigned. Verify the SHA-256 checksum against the published `SHA256SUMS.txt`
+before installing; a SHA-256 checksum is an integrity check, not a digital signature. RPM
+installs files owned by root; application data lives in the user's app-data directory and is
+intentionally preserved on removal (use **Settings → Danger Zone → Reset Application Data** before
+uninstalling to clear Kordexa-owned data and credentials).
+
+## Native runtime verification checklist (pending)
+
+Before describing an RPM release as Fedora/RHEL-family verified, test on clean VMs for Fedora 44+
+and RHEL/Rocky/AlmaLinux 10 with EPEL 10:
+
+1. Verify the checksum (`sha256sum -c SHA256SUMS.txt`) and `rpm -qip`/`rpm -qpl` metadata.
+2. Install with `sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm` and confirm dependencies resolve
+   from the configured repositories.
+3. Launch `kordexa`; confirm the window, icon, desktop entry/`StartupWMClass`, SQLite database
+   creation and OS keyring behavior (Secret Service availability/failure path).
+4. Exercise sessions, TACACS/credential storage, Data Management backup/restore/reset and Telnet
+   connectivity.
+5. Test upgrade to a rebuilt RPM with an incremented version/release and uninstall with
+   `sudo dnf remove kordexa`; confirm installed files are removed and user data behavior matches
+   the documented policy.
+6. Run `rpmlint` if available on the target and record `rpm -qip`, `rpm -qpl`, `rpm -qpR` output in
+   the release verification notes.
+
+Until these checks pass, report the RPM as **built and metadata/payload-validated locally, not
+runtime-tested on Fedora/RHEL-family**.

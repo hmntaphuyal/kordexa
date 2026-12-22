@@ -9,15 +9,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   verify:
-    name: Verify release version
+    name: Verify release version and target
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.versions.outputs.version }}
+      rpm_release: ${{ steps.versions.outputs.rpm_release }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,9 +30,32 @@ jobs:
         run: |
           node scripts/check-versions.mjs --tag "${GITHUB_REF_NAME}"
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "rpm_release=$(node -p "require('./src-tauri/tauri.conf.json').bundle.linux.rpm.release || '1'")" >> "$GITHUB_OUTPUT"
+      - name: Ensure no existing GitHub Release for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status="$(curl -sS -o "${RUNNER_TEMP}/release-check.json" -w '%{http_code}' \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}")"
+          case "$status" in
+            200)
+              echo "::error::A GitHub Release already exists for ${GITHUB_REF_NAME}; refusing to rebuild or overwrite it."
+              exit 1
+              ;;
+            404)
+              echo "No existing release for ${GITHUB_REF_NAME}."
+              ;;
+            *)
+              echo "::error::Unexpected GitHub API status ${status} while checking for an existing release."
+              cat "${RUNNER_TEMP}/release-check.json" || true
+              exit 1
+              ;;
+          esac
 
   build-linux:
-    name: Build Linux .deb
+    name: Build Linux .deb and .rpm
     needs: verify
     uses: ./.github/workflows/build-linux.yml
 
@@ -52,37 +76,79 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Check for existing draft or published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[].tag_name' | grep -Fxq "${GITHUB_REF_NAME}"; then
+            echo "::error::A draft or published release already exists for ${GITHUB_REF_NAME}; refusing duplicate publication."
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: kordexa-linux-deb
           path: artifacts
       - uses: actions/download-artifact@v4
         with:
+          name: kordexa-linux-rpm
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
           name: kordexa-windows-nsis
           path: artifacts
-      - name: Generate SHA-256 checksums
-        run: node scripts/checksums.mjs artifacts
-      - name: Prepare release notes
+      - name: Validate release artifacts
         run: |
-          if [ -f "docs/release-notes/${GITHUB_REF_NAME}.md" ]; then
-            cp "docs/release-notes/${GITHUB_REF_NAME}.md" release-notes.md
-          else
-            {
-              echo "## Kordexa ${GITHUB_REF_NAME}"
-              echo
-              echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md) for details."
-              echo
-              echo "Linux source and Windows builds are produced by the native GitHub Actions runners. RPM packages are not published in this release."
-            } > release-notes.md
-          fi
-      - name: Publish release
+          node scripts/validate-artifacts.mjs artifacts
+          node scripts/checksums.mjs artifacts --strict
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
+      - name: Prepare release notes
+        run: node scripts/render-release-notes.mjs "${GITHUB_REF_NAME}" release-notes.md
+      - name: Create draft GitHub Release with artifacts
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
           body_path: release-notes.md
+          draft: true
+          prerelease: false
+          fail_on_unmatched_files: true
           files: |
-            artifacts/Kordexa_*.deb
+            artifacts/Kordexa_*_amd64.deb
+            artifacts/Kordexa-*.x86_64.rpm
             artifacts/Kordexa-Setup-x64.exe
             artifacts/SHA256SUMS.txt
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
+      - name: Verify draft release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          RPM_RELEASE: ${{ needs.verify.outputs.rpm_release }}
+        run: |
+          release_id="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${GITHUB_REF_NAME}\" and .draft == true) | .id")"
+          if [[ -z "$release_id" ]]; then
+            echo "::error::Draft release for ${GITHUB_REF_NAME} was not found."
+            exit 1
+          fi
+          mapfile -t actual_assets < <(
+            gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" \
+              --jq '.[].name' | LC_ALL=C sort
+          )
+          expected_assets=(
+            "Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm"
+            "Kordexa-Setup-x64.exe"
+            "Kordexa_${VERSION}_amd64.deb"
+            "SHA256SUMS.txt"
+          )
+          mapfile -t expected_sorted < <(printf '%s\n' "${expected_assets[@]}" | LC_ALL=C sort)
+          if [[ "${actual_assets[*]}" != "${expected_sorted[*]}" ]]; then
+            echo "::error::Draft release assets do not match expected files."
+            printf 'Expected: %s\n' "${expected_sorted[*]}"
+            printf 'Actual: %s\n' "${actual_assets[*]}"
+            exit 1
+          fi
+          echo "Draft release assets verified for ${GITHUB_REF_NAME}."
+      - name: Publish verified GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft=false

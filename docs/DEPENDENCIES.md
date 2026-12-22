@@ -45,8 +45,11 @@ and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 Major runtime libraries linked through Tauri on Linux include GTK 3 (LGPL-2.1+), WebKitGTK
 (LGPL-2.1+ / BSD-style), libsoup 3 (LGPL-2.1+), and JavaScriptCoreGTK (LGPL-2.1+ / BSD-style).
 They are dynamically linked system libraries supplied by the Linux distribution and are not
-redistributed in the source repository or `.deb`. Windows builds use the system WebView2 runtime
-and Windows APIs.
+redistributed in the source repository, `.deb` or `.rpm` payloads. The Debian package declares
+runtime dependencies on `libwebkit2gtk-4.1-0` and `libgtk-3-0` (added by Tauri's Debian bundler);
+the RPM declares runtime package dependencies including `webkit2gtk4.1`,
+`javascriptcoregtk4.1`, `gtk3`, `libsoup3`, `glib2`, `gdk-pixbuf2`, `cairo`, `dbus-libs`, `libgcc`
+and `glibc`. Windows builds use the system WebView2 runtime and Windows APIs.
 
 ## Branding assets
 

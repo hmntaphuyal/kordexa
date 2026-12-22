@@ -13,15 +13,19 @@ Kordexa is licensed under the [Apache License 2.0](LICENSE).
 Kordexa is at **v0.1.0 (pre-1.0)**. The Linux desktop feature set is implemented and the Debian
 package has been built, inspected and smoke-tested locally. Windows NSIS packaging is configured
 for the native Windows GitHub Actions workflow, and an exploratory Linux-to-Windows cross-build
-of the installer is staged locally for packaging verification only; see the platform status below
-and [docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
+of the installer is staged locally for packaging verification only. RPM packaging was implemented
+after the v0.1.0 release for the next tagged release: a local RPM has been built and its metadata
+and payload have been validated on Debian, but it is **not published in v0.1.0** and has not yet
+been installed, launched, upgraded or removed on a Fedora/RHEL-family system. See the platform
+status below, [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and
+[docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
 
-| Platform | Packaging | Local verification status |
+| Platform | Packaging | Verification / publication status |
 | --- | --- | --- |
-| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built, installed in an isolated root, launched under Xvfb, and smoke-tested**; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
-| Windows x64 | NSIS `Kordexa-Setup-x64.exe` | **Installer built locally via cross-compilation** (`artifacts/Kordexa-Setup-x64.exe`); **not installed or runtime-tested on Windows**. Native Windows CI is configured and must perform install/uninstall/runtime verification before describing Windows as verified |
+| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built, installed in an isolated root, launched under Xvfb, and smoke-tested**; published in the v0.1.0 release; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
+| Linux x64 (Fedora/RHEL-family) | `.rpm` (Tauri bundle) | **Implemented after v0.1.0 for the next tagged release**; local RPM built and metadata/payload-validated on Debian; **not published** and **not runtime-tested on Fedora/RHEL-family**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
+| Windows x64 | NSIS `Kordexa-Setup-x64.exe` | Published in the v0.1.0 release; **installer built locally via cross-compilation** and structurally inspected; **not installed or runtime-tested on Windows**. Native Windows CI is configured and must perform install/uninstall/runtime verification before describing Windows as verified |
 | macOS | Source build only (no release package in v0.1.0) | Not packaged or tested |
-| Linux RPM | Documentation only | **Not built or published**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
 
 ## Features
 
@@ -91,7 +95,8 @@ and [docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
   per-device signatures and VPN integration.
 - Signed Windows/macOS release packaging and automatic updates (updater artifacts are
   intentionally disabled in v0.1.0).
-- Distribution-native Linux RPM packages (documented as a future packaging path only).
+- Native Fedora/RHEL-family runtime validation and publication of the RPM package implemented
+  after v0.1.0 (see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md)).
 
 ## Screenshots
 
@@ -99,14 +104,27 @@ Screenshots are not yet committed to the repository. The dedicated location for 
 screenshots is [docs/screenshots/](docs/screenshots/). Screenshots must not show real credentials,
 customer names, private addresses or confidential device information.
 
-## Installation
+## Downloads and installation
+
+The v0.1.0 GitHub Release contains the Debian package, Windows NSIS installer and SHA-256
+checksums. Use the version-independent [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest)
+to find the current release. RPM is implemented in this repository for the next tagged release
+but is **not an asset of v0.1.0** and is not advertised as published until a real RPM asset exists.
+
+| Platform | Download | Notes |
+| --- | --- | --- |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.1.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa_0.1.0_amd64.deb) | Published v0.1.0 asset; `sudo apt install ./Kordexa_0.1.0_amd64.deb` |
+| Linux x64 — Fedora/RHEL-family | Not published in v0.1.0 | RPM packaging implemented after v0.1.0 for the next tagged release; local artifact only |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa-Setup-x64.exe) | Published v0.1.0 NSIS per-user installer; not runtime-tested on Windows in this preparation pass |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/SHA256SUMS.txt) | Covers the actual v0.1.0 release assets only |
+| All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Linux (Debian/Ubuntu x64)
 
-Release assets include `Kordexa_0.1.0_amd64.deb` and `SHA256SUMS.txt`:
+Download `Kordexa_0.1.0_amd64.deb` and `SHA256SUMS.txt` from the v0.1.0 release:
 
 ```bash
-sha256sum -c SHA256SUMS.txt
+sha256sum -c --ignore-missing SHA256SUMS.txt
 sudo apt install ./Kordexa_0.1.0_amd64.deb
 kordexa
 ```
@@ -130,10 +148,40 @@ is staged at `artifacts/Kordexa-Setup-x64.exe` for packaging review only; it has
 or executed on Windows. See [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) for build and
 verification details.
 
-### Linux RPM
+### Linux RPM (Fedora/RHEL-family x64) — not yet published
 
-RPM packaging is **not published** in v0.1.0 and is intentionally excluded from CI/release
-workflows. The planned approach is documented in [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md).
+RPM packaging is implemented in `src-tauri/tauri.conf.json`, CI and the release workflow for the
+next tagged release, but no RPM asset is available in the v0.1.0 GitHub Release. A local build
+exists at `artifacts/Kordexa-0.1.0-1.x86_64.rpm` after running `./scripts/build-linux.sh rpm` or
+`./scripts/build-linux.sh all`; its metadata and payload have been validated on Debian, but native
+Fedora/RHEL-family runtime testing is still pending. The RPM targets Fedora releases that provide
+`webkit2gtk4.1`/`javascriptcoregtk4.1` (for example Fedora 44/45) and RHEL/Rocky/AlmaLinux 10 with
+EPEL 10 enabled.
+
+For the next release or a local build (filename versioned to the release):
+
+```bash
+sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm
+kordexa
+```
+
+Uninstall with `sudo dnf remove kordexa`. See [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) for
+metadata, dependencies, validation and pending runtime checks.
+
+### Unsigned builds and SHA-256 verification
+
+All current Kordexa installers are **unsigned**: there is no Windows Authenticode signature, GPG
+package signature or Linux repository signing configured. Windows SmartScreen or package tools may
+warn that the publisher is unknown. `SHA256SUMS.txt` contains SHA-256 checksums for the actual
+release installers only. On Linux, download the release files into one directory and run
+`sha256sum -c SHA256SUMS.txt` (or `sha256sum -c --ignore-missing SHA256SUMS.txt` for a single
+downloaded file). On Windows PowerShell, compare
+`(Get-FileHash .\Kordexa-Setup-x64.exe -Algorithm SHA256).Hash.ToLower()` with the matching line in
+`SHA256SUMS.txt`.
+
+A SHA-256 checksum verifies file integrity and that the bytes match the published checksum file;
+it is **not** a digital signature and does not prove who built or signed the artifact. Always
+download release assets from the official GitHub Release page.
 
 ## Building from source
 
@@ -143,6 +191,7 @@ Prerequisites: Node.js 20+, npm, Rust 1.94+ and the Tauri 2 platform dependencie
 npm ci
 npm run tauri dev                 # development
 npm run tauri build -- --bundles deb       # Linux .deb
+npm run tauri build -- --bundles rpm       # Linux RPM (Tauri Rust RPM bundler; no rpmbuild needed)
 npm run tauri build -- --bundles nsis      # Windows NSIS (on Windows)
 ```
 
@@ -150,7 +199,10 @@ Convenience scripts:
 
 ```bash
 ./scripts/verify.sh                  # lint, typecheck, build, fmt, clippy, Rust tests
-./scripts/build-linux.sh             # build and stage the .deb into artifacts/
+./scripts/build-linux.sh             # build and stage the .deb into artifacts/ (default)
+./scripts/build-linux.sh rpm         # build and stage the .rpm into artifacts/
+./scripts/build-linux.sh all         # build and stage both Linux packages
+bash scripts/validate-rpm.sh         # validate the staged RPM metadata/payload/digests
 pwsh ./scripts/build-windows.ps1     # build and stage Kordexa-Setup-x64.exe on Windows
 ```
 
@@ -158,6 +210,8 @@ Detailed guides:
 
 - [Building overview](docs/BUILDING.md)
 - [Linux build and packaging](docs/LINUX_BUILD.md)
+- [RPM packaging (Fedora/RHEL-family)](docs/RPM_PACKAGING.md)
+- [Linux packaging and desktop icons](docs/LINUX_PACKAGING.md)
 - [Windows build and NSIS installer](docs/WINDOWS_BUILD.md)
 - [Release process](docs/RELEASE_PROCESS.md)
 - [Development guide](docs/DEVELOPMENT.md)
@@ -227,7 +281,7 @@ under the Kordexa service name `org.kordexa.desktop`, never in SQLite.
 | Frontend | React, TypeScript (strict), Vite, xterm.js |
 | Linting | Oxlint |
 | Persistence | SQLite in the OS app-data directory + OS keyring |
-| Packaging | Debian `.deb`, Windows NSIS installer, GitHub Actions release automation |
+| Packaging | Debian `.deb`, Fedora/RHEL-family `.rpm` (implemented for next release), Windows NSIS installer, GitHub Actions release automation |
 
 ## Project structure
 
@@ -249,8 +303,9 @@ THIRD_PARTY_NOTICES.md      Third-party dependency notices
 - [User guide](docs/USER_GUIDE.md)
 - [Building overview](docs/BUILDING.md)
 - [Linux build and packaging](docs/LINUX_BUILD.md)
+- [Linux packaging and desktop icons](docs/LINUX_PACKAGING.md)
 - [Windows build and NSIS packaging](docs/WINDOWS_BUILD.md)
-- [Future RPM packaging (document-only)](docs/RPM_PACKAGING.md)
+- [RPM packaging (Fedora/RHEL-family)](docs/RPM_PACKAGING.md)
 - [Release process](docs/RELEASE_PROCESS.md)
 - [Development guide](docs/DEVELOPMENT.md)
 - [Security review](docs/SECURITY_REVIEW.md)

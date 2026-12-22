@@ -1,7 +1,11 @@
 # Linux Build and Packaging
 
-Kordexa v0.1.0 publishes a Debian package for x86_64 Linux. AppImage and RPM outputs are not
-built or published by v0.1.0 workflows.
+Kordexa v0.1.0 publishes a Debian `.deb` package for x86_64 Linux. RPM packaging for
+Fedora/RHEL-family x86_64 was implemented after v0.1.0 for the next tagged release; it is built
+by the current `build-linux.sh` and CI/release workflows, but **no RPM asset is published on the
+v0.1.0 release** and native Fedora/RHEL-family runtime testing is still pending. AppImage is not
+built or published by current workflows. See [RPM_PACKAGING.md](RPM_PACKAGING.md) for RPM
+metadata, dependencies and the pending runtime-validation checklist.
 
 ## Prerequisites (Debian/Ubuntu)
 
@@ -22,6 +26,16 @@ From the repository root:
 ./scripts/build-linux.sh
 ```
 
+The default target remains `deb`, so `.deb` builds do not install or require RPM build/validation
+tools. The script accepts an optional target:
+
+```bash
+./scripts/build-linux.sh deb            # default: stage artifacts/Kordexa_0.1.0_amd64.deb
+./scripts/build-linux.sh rpm            # stage artifacts/Kordexa-0.1.0-1.x86_64.rpm
+./scripts/build-linux.sh all            # build and stage both packages
+./scripts/build-linux.sh deb --skip-install   # skip npm ci when dependencies are installed
+```
+
 Or manually:
 
 ```bash
@@ -35,7 +49,8 @@ Outputs:
 
 - Tauri bundle: `src-tauri/target/release/bundle/deb/Kordexa_0.1.0_amd64.deb`
 - Public staged artifact: `artifacts/Kordexa_0.1.0_amd64.deb`
-- Checksum file: `artifacts/SHA256SUMS.txt`
+- Checksum file: `artifacts/SHA256SUMS.txt` (updated for the known release artifacts present in
+  `artifacts/`)
 
 The package is configured in `src-tauri/tauri.conf.json` with:
 
@@ -83,6 +98,49 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/org.kordexa.desktop"
 Credentials saved through the desktop keyring are removed separately through the OS credential
 manager. Uninstalling the app does not automatically delete keyring entries.
 
+## Build, validate and install the `.rpm` (Fedora/RHEL-family)
+
+Tauri's RPM bundler writes the RPM with the Rust `rpm` crate and does **not** require `rpmbuild`,
+so the package can be built on Debian/Ubuntu:
+
+```bash
+./scripts/build-linux.sh rpm --skip-install
+```
+
+Outputs:
+
+- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.1.0-1.x86_64.rpm`
+- Public staged artifact: `artifacts/Kordexa-0.1.0-1.x86_64.rpm`
+- Checksum file: `artifacts/SHA256SUMS.txt`
+
+`scripts/build-linux.sh` sets `umask 022` and normalizes packaged input permissions
+(`0755` executable, `0644` data) because Tauri's RPM bundler inherits source filesystem modes.
+The package configuration is described in [RPM_PACKAGING.md](RPM_PACKAGING.md).
+
+Install the RPM query/validation tools on Debian/Ubuntu (they are not needed to build the
+`.deb`) and run validation without installing the package:
+
+```bash
+sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
+bash scripts/validate-rpm.sh artifacts/Kordexa-0.1.0-1.x86_64.rpm
+```
+
+This checks header metadata, exact file layout, runtime dependencies, `root:root` ownership and
+`0755`/`0644` modes, desktop entry validation, license/notices contents, internal RPM digests and
+optional `rpmlint` when installed. It does not prove runtime behavior on Fedora/RHEL-family.
+
+Install on Fedora 44+ or RHEL/Rocky/AlmaLinux 10 with EPEL 10 (not part of the v0.1.0 release):
+
+```bash
+sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm
+kordexa
+sudo dnf remove kordexa
+```
+
+The RPM is unsigned; verify the SHA-256 checksum (`sha256sum -c SHA256SUMS.txt`) before
+installing. Native install/launch/upgrade/removal checks on Fedora and EPEL 10-family systems
+remain pending.
+
 ### Per-user icon helper (source builds)
 
 For a source build without the `.deb`:
@@ -123,6 +181,9 @@ saved-password flows; without one, password saving must fail clearly with no pla
 
 ## CI workflow
 
-`.github/workflows/build-linux.yml` builds and stages the `.deb` on `ubuntu-24.04`. It is
-reusable from the tagged release workflow and can also be run manually with
-`workflow_dispatch`.
+`.github/workflows/build-linux.yml` has separate `linux-deb` and `linux-rpm` jobs on
+`ubuntu-24.04`. The `.deb` job installs only the Tauri Linux dependencies and builds/stages the
+Debian package; the RPM job additionally installs the query/validation tools and validates the
+RPM. Both jobs run lint, typecheck, version checks, artifact validation and checksum
+verification. The workflow is reusable from the tagged release workflow and CI, and can also be
+run manually with `workflow_dispatch`.

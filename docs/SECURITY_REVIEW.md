@@ -161,12 +161,21 @@ D-Bus serialization; no known exploit advisory is attached.
 
 - Dependencies locked by `package-lock.json` and `src-tauri/Cargo.lock`; CI uses `npm ci`.
 - GitHub Actions workflows pin major versions of official actions and use minimal permissions
-  (`contents: read` for CI/build, `contents: write` only on the release publish job).
-- Release tags are verified against all five version sources before building; checksums are
-  generated and published. No RPM is published.
-- Builds are unsigned in v0.1.0. Windows SmartScreen and Linux package/repository signing are not
-  configured; no signing claim is made. Users should verify SHA-256 checksums from the release
-  page before running installers.
+  (`contents: read` for CI/build, `contents: write` only on the release publish job). The publish
+  job verifies exact expected assets and checksums before publishing a draft release, and refuses
+  duplicate or incomplete releases.
+- Release tags are verified against all five version sources before building. `SHA256SUMS.txt`
+  is generated deterministically from only the actual expected release installers, fails when an
+  expected artifact is missing, and is re-hashed for verification; release notes explain that
+  SHA-256 checksums are integrity checks, not digital signatures.
+- RPM packaging was implemented after v0.1.0 for the next tagged release. A local RPM was built
+  and metadata/payload-validated on Debian with normalized `0755`/`0644` root-owned file modes,
+  and the RPM build job runs with read-only permissions. **No RPM asset is published in v0.1.0**,
+  and native Fedora/RHEL-family runtime testing remains pending.
+- Builds are unsigned in v0.1.0 and current development builds. Windows SmartScreen and Linux
+  package/repository signing (including RPM/GPG signing) are not configured; no signing claim is
+  made. Users should verify SHA-256 checksums from the official GitHub Release page before
+  running installers.
 - The repository is checked for secrets, local machine paths, build outputs and databases before
   release. No credentials were found in the tracked tree.
 

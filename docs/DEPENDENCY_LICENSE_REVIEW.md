@@ -92,10 +92,14 @@ found.
 ### System libraries
 
 On Linux, GTK 3, WebKitGTK, JavaScriptCoreGTK and libsoup 3 are dynamic system libraries supplied
-by the distribution (LGPL-2.1+ / BSD-style) and are not bundled in the repository or `.deb`
+by the distribution (LGPL-2.1+ / BSD-style) and are not bundled in the repository, `.deb` or `.rpm`
 payload's application code. The `.deb` declares runtime package dependencies on
-`libwebkit2gtk-4.1-0` and `libgtk-3-0`. On Windows, Microsoft Edge WebView2 is provided by the
-OS/runtime bootstrapper, not redistributed in the repository.
+`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging was added after v0.1.0 (for the next tagged
+release) using the same dependency graph; the RPM declares runtime package dependencies on
+`webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`, `glib2`, `gdk-pixbuf2`, `cairo`,
+`dbus-libs`, `libgcc` and `glibc`. No additional bundled third-party libraries are introduced by
+RPM packaging. On Windows, Microsoft Edge WebView2 is provided by the OS/runtime bootstrapper, not
+redistributed in the repository.
 
 ## Attribution and redistribution
 
@@ -104,7 +108,10 @@ OS/runtime bootstrapper, not redistributed in the repository.
 - Full licence texts and copyright notices for each npm/crate release are available in the
   installed package metadata (`node_modules/<pkg>/LICENSE*`, Cargo registry crate sources) and
   from the upstream registries referenced in the lockfiles.
-- Binary distributions should remain accompanied by `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+- Binary distributions should remain accompanied by `LICENSE` and `THIRD_PARTY_NOTICES.md`. Both
+  the `.deb` and RPM packages install the project license and third-party notices (the RPM
+  installs `LICENSE` under `/usr/share/licenses/kordexa/` and `THIRD_PARTY_NOTICES.md` under
+  `/usr/share/doc/kordexa/`).
 - MPL-2.0 components are unmodified; if any are patched in future, publish the modified source
   files as required by MPL-2.0 and update this review.
 - No dependency has been relicensed or replaced in a way that changes its declared terms.
