@@ -1,11 +1,12 @@
 # Linux Build and Packaging
 
-Kordexa v0.1.0 publishes a Debian `.deb` package for x86_64 Linux. RPM packaging for
-Fedora/RHEL-family x86_64 was implemented after v0.1.0 for the next tagged release; it is built
-by the current `build-linux.sh` and CI/release workflows, but **no RPM asset is published on the
-v0.1.0 release** and native Fedora/RHEL-family runtime testing is still pending. AppImage is not
-built or published by current workflows. See [RPM_PACKAGING.md](RPM_PACKAGING.md) for RPM
-metadata, dependencies and the pending runtime-validation checklist.
+Kordexa v0.1.0 publishes Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux.
+The v0.1.0 release assets were refreshed on 2026-12-22 to include the RPM together with rebuilt
+`.deb`, `.exe` and `SHA256SUMS.txt`; the `v0.1.0` tag is unchanged. The RPM is built by
+`build-linux.sh` and CI on Ubuntu 24.04 and metadata/payload-validated, but native
+Fedora/RHEL-family runtime testing is still pending. AppImage is not built or published by
+current workflows. See [RPM_PACKAGING.md](RPM_PACKAGING.md) for RPM metadata, dependencies and
+the pending runtime-validation checklist.
 
 ## Prerequisites (Debian/Ubuntu)
 
@@ -127,9 +128,12 @@ bash scripts/validate-rpm.sh artifacts/Kordexa-0.1.0-1.x86_64.rpm
 
 This checks header metadata, exact file layout, runtime dependencies, `root:root` ownership and
 `0755`/`0644` modes, desktop entry validation, license/notices contents, internal RPM digests and
-optional `rpmlint` when installed. It does not prove runtime behavior on Fedora/RHEL-family.
+optional `rpmlint` when installed. Payload extraction prefers `rpm2archive -n` + `tar` and falls
+back to `rpm2cpio` + `cpio` (validating the extracted payload, not `rpm2cpio`'s exit code alone) so
+Ubuntu 24.04's `rpm` 4.18 quirk does not fail validation. It does not prove runtime behavior on
+Fedora/RHEL-family.
 
-Install on Fedora 44+ or RHEL/Rocky/AlmaLinux 10 with EPEL 10 (not part of the v0.1.0 release):
+Install the published v0.1.0 RPM on Fedora 44+ or RHEL/Rocky/AlmaLinux 10 with EPEL 10:
 
 ```bash
 sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm
@@ -185,5 +189,6 @@ saved-password flows; without one, password saving must fail clearly with no pla
 `ubuntu-24.04`. The `.deb` job installs only the Tauri Linux dependencies and builds/stages the
 Debian package; the RPM job additionally installs the query/validation tools and validates the
 RPM. Both jobs run lint, typecheck, version checks, artifact validation and checksum
-verification. The workflow is reusable from the tagged release workflow and CI, and can also be
-run manually with `workflow_dispatch`.
+verification. The RPM validation job passes on Ubuntu 24.04 using `rpm2archive -n` + `tar`
+extraction with an `rpm2cpio` + `cpio` fallback. The workflow is reusable from the tagged release
+workflow and CI, and can also be run manually with `workflow_dispatch`.

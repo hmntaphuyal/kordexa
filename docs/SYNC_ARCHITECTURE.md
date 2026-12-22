@@ -55,12 +55,19 @@ integrity hash mismatches, and invalid signatures.
 Enforced in Rust (`src-tauri/src/sync/permissions.rs`):
 
 - **Owner** — full authority, permanent ownership, publish, approve/revoke, transfer, rotate keys,
-  pause/resume, restore versions, delete group.
+  pause/resume and restore versions.
 - **Admin** — edit shared, host, download, view audit (plus explicitly delegated permissions).
 - **Editor** — edit shared, host, download, view audit (publish only if allowed).
 - **Viewer** — download verified published versions only.
 - **Temporary Host** — download & redistribute verified published versions; cannot publish,
   approve members, or become Owner.
+
+Removing a group from a device (`delete_group`) is a local **Delete / Leave Group** action, not a
+remote group-management operation. It is available to pending, revoked and non-owner members so a
+mistyped join request can always be cleaned up. It deletes the local group row and its keyring
+secret and converts shared sessions/folders back to personal records without deleting personal
+data. The keyring-backed `sync_group_invitation` command lets the UI show or copy the invitation
+again without storing the group secret in SQLite.
 
 ## Security Model & Known Limitations
 

@@ -11,9 +11,10 @@ use crate::sync::transport::{
 };
 use crate::sync::{
     add_member_request, apply_verified_package, approve_or_revoke_member, create_group,
-    delete_group, export_package_json, handle_peer_request, join_group_request, list_audit_events,
-    list_groups, list_members, list_versions, preview_package_import, publish_version,
-    record_tombstone, restore_version_as_new, transfer_ownership, CreateGroupInput, JoinGroupInput,
+    delete_group, export_package_json, group_invitation, handle_peer_request, join_group_request,
+    list_audit_events, list_groups, list_members, list_versions, preview_package_import,
+    publish_version, record_tombstone, restore_version_as_new, transfer_ownership,
+    CreateGroupInput, JoinGroupInput,
 };
 use crate::tacacs::{
     create_tacacs_credential, list_syncable_tacacs_credentials, resolve_tacacs_for_login,
@@ -207,6 +208,16 @@ fn pending_join_request_can_be_removed_locally_without_deleting_user_data() {
         .expect("join group");
     assert_eq!(joined.local_role, "viewer");
 
+    let invitation = staff_db
+        .with_conn(|conn| group_invitation(conn, &staff_creds, &gid))
+        .expect("keyring-backed invitation");
+    assert_eq!(invitation.group_name, "Wrong group name");
+    assert_eq!(invitation.group_secret, created.invitation.group_secret);
+    assert_eq!(
+        invitation.key_fingerprint,
+        created.invitation.key_fingerprint
+    );
+
     // A pending member has no owner permissions but must still be able to
     // remove an accidentally saved group from the local device.
     staff_db
@@ -221,6 +232,9 @@ fn pending_join_request_can_be_removed_locally_without_deleting_user_data() {
         .get_secret(&group_secret_ref(&gid, 1))
         .expect("read secret")
         .is_none());
+    assert!(staff_db
+        .with_conn(|conn| group_invitation(conn, &staff_creds, &gid))
+        .is_err());
 
     let (scope, group_id): (String, Option<String>) = staff_db
         .with_conn(|conn| {

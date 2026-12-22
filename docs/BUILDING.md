@@ -9,8 +9,8 @@ backend. Builds are reproducible from the committed `package-lock.json` and
 | Host | Release output | Status |
 | --- | --- | --- |
 | Ubuntu/Debian x64 | `Kordexa_0.1.0_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.1.0 release |
-| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.1.0-1.x86_64.rpm` | Implemented after v0.1.0 for the next tagged release; built and metadata/payload-validated locally without Fedora/RHEL tooling; **not published in v0.1.0** and not runtime-tested on Fedora/RHEL-family |
-| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for the native Windows GitHub Actions runner; locally cross-built at `artifacts/Kordexa-Setup-x64.exe` for packaging verification only (not Windows-tested); the v0.1.0 release includes the Windows installer |
+| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.1.0-1.x86_64.rpm` | Published in the refreshed v0.1.0 release assets; built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
+| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; the refreshed v0.1.0 release includes the Windows installer, but it has not been installed or runtime-tested on Windows |
 | macOS | Source only | Not packaged or tested for v0.1.0 |
 
 ## Prerequisites
@@ -75,9 +75,9 @@ Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored 
 The staging script verifies that Tauri's generated `.deb`, `.rpm` and NSIS filenames exactly
 match the expected public names (the Windows workflow copies Tauri's
 `Kordexa_0.1.0_x64-setup.exe` to `Kordexa-Setup-x64.exe`). The RPM is built and validated by the
-current Linux build/RPM jobs and is expected by the release workflow, but it is **not an asset of
-the v0.1.0 release**; see [RPM_PACKAGING.md](RPM_PACKAGING.md). `SHA256SUMS.txt` covers only the
-actual expected installers for the current version and fails if an expected installer is missing.
+current Linux build/RPM jobs and is published in the refreshed v0.1.0 release; see
+[RPM_PACKAGING.md](RPM_PACKAGING.md). `SHA256SUMS.txt` covers only the actual expected installers
+for the current version and fails if an expected installer is missing.
 
 ## Icon regeneration
 

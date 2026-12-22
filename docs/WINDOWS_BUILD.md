@@ -97,9 +97,10 @@ builds only the NSIS bundle, stages `Kordexa-Setup-x64.exe`, validates its gener
 `SHA256SUMS.txt` entry and uploads it as a workflow artifact. The tagged release workflow calls
 it, verifies all three installers are present (`.deb`, `.rpm`, `.exe`), regenerates/verifies
 `SHA256SUMS.txt` for those actual artifacts, and publishes the staged installer together with the
-Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. RPM packaging was added after v0.1.0, so the v0.1.0
-release contains `.deb`, `.exe` and `SHA256SUMS.txt` only; the next tagged release is expected to
-include the RPM after native runtime validation.
+Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. The v0.1.0 release assets were refreshed on 2026-12-22
+to include the RPM and rebuilt Windows installer while leaving the `v0.1.0` tag unchanged. The
+published Windows installer has not been installed or runtime-tested on Windows; run the checklist
+below on a native Windows machine or VM before describing Windows as verified.
 
 This is the reliable release path because it uses native MSVC/Windows SDK/NSIS tooling and leaves
 runtime verification to a Windows runner or machine. The published installer is unsigned; verify

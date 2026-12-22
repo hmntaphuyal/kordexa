@@ -2,11 +2,14 @@
 
 ## Status
 
-RPM packaging is **implemented in the repository for the next tagged release**, but it is **not
-part of the published v0.1.0 GitHub Release**. There is currently no RPM asset on GitHub and this
-repository does not advertise RPM as a published release until a real RPM asset exists.
+RPM packaging is **published in the refreshed v0.1.0 GitHub Release** as
+`Kordexa-0.1.0-1.x86_64.rpm`. The v0.1.0 release assets were refreshed on 2026-12-22 to include
+the RPM together with rebuilt `.deb`, `.exe` and `SHA256SUMS.txt`; the `v0.1.0` tag itself is
+unchanged. The RPM has been built and metadata/payload-validated on Debian 13 and in CI on
+Ubuntu 24.04, but has not yet been installed, launched, upgraded or removed on a
+Fedora/RHEL-family system.
 
-What has been done in this repository:
+What has been done:
 
 - `src-tauri/tauri.conf.json` enables the `rpm` bundle target and configures RPM metadata, the
   shared desktop entry, license/notices files and runtime package dependencies.
@@ -15,19 +18,21 @@ What has been done in this repository:
 - `.github/workflows/build-linux.yml` has a separate RPM build/validation job that uploads the RPM
   as a workflow artifact. The tagged release workflow expects `.deb`, `.rpm`, `.exe` and
   `SHA256SUMS.txt`, validates exact filenames and rejects missing artifacts.
-- A local RPM was built on Debian 13 with `Kordexa-0.1.0-1.x86_64.rpm` metadata and payload
-  validated by `scripts/validate-rpm.sh` (including `rpm -qp*`, digest checks and
-  `desktop-file-validate`). The local build is ignored by Git and was not published.
+- `scripts/validate-rpm.sh` prefers `rpm2archive -n` + `tar` for payload extraction and falls back
+  to `rpm2cpio` + `cpio` (checking the extracted payload rather than trusting `rpm2cpio`'s exit
+  status alone). This fixes the Ubuntu 24.04 `rpm` 4.18 failure where `rpm2cpio` wrote a complete
+  valid payload but exited with status 1.
+- The published `v0.1.0` RPM was built in CI on Ubuntu 24.04 and metadata/payload-validated there
+  and on Debian 13 (`rpm -qp*`, digest checks, `desktop-file-validate`, `rpm -Kv` and checksum
+  verification). The local build remains ignored by Git.
 
 What is still pending:
 
 - **Native Fedora/RHEL-family runtime verification**: install, launch, desktop integration,
   SQLite/keyring behavior, upgrade and removal on clean Fedora and EPEL 10-family systems have not
   been performed. Do not describe the RPM as distribution-verified yet.
-- Publishing an RPM asset with a future tagged release (the v0.1.0 tag/release must not be
-  modified).
 - `rpmlint` was not installed in the local Debian build environment; it is run automatically by
-  `scripts/validate-rpm.sh` when available. CI/release builds will report the same boundary.
+  `scripts/validate-rpm.sh` when available. CI/release builds report the same boundary.
 
 ## Target distributions
 
@@ -36,9 +41,10 @@ names are provided by recent Fedora releases (for example Fedora 44/45) and by E
 RHEL/Rocky/AlmaLinux 10-family systems. EPEL 8/9 do not provide `webkit2gtk4.1`, so they are not
 supported targets for this package. openSUSE or other RPM ecosystems are not tested or claimed.
 
-Build on a modern glibc distribution (the local reference build was produced on Debian 13 x86_64)
-and validate on each target distribution before publishing it for that target. The RPM is
-x86_64-only and does not replace the Debian `.deb` or Windows installer.
+Build on a modern glibc distribution (the local reference build was produced on Debian 13 x86_64;
+the published v0.1.0 CI build was produced on Ubuntu 24.04 x86_64) and validate on each target
+distribution before describing it as distribution-verified. The RPM is x86_64-only and does not
+replace the Debian `.deb` or Windows installer.
 
 ## Build without Fedora/RHEL tooling
 
@@ -119,7 +125,7 @@ owned by `root:root`, with no setuid/setgid/sticky bits.
 ## Validate the RPM without installing it
 
 On Debian/Ubuntu, install the query/validation tools (they are not needed to build, only to
-inspect):
+inspect; the `rpm` package provides `rpm2archive` on Ubuntu 24.04 and Debian 13):
 
 ```bash
 sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
@@ -133,8 +139,10 @@ The script uses a temporary rpmdb (no root/host rpm database writes) and verifie
 2. Exact runtime file list and absence of development files.
 3. Configured runtime dependencies, WebKitGTK 4.1 requirement and no `-devel`/`-dev` packages.
 4. `root:root` ownership and `0755`/`0644` modes with no group/world writable entries.
-5. Extracted desktop entry via `desktop-file-validate`, executable format (`file`) and exact
-   `LICENSE`/`THIRD_PARTY_NOTICES.md` contents.
+5. Payload extraction using `rpm2archive -n` + `tar` (preferred), with an `rpm2cpio` + `cpio`
+   fallback that checks the extracted payload rather than trusting `rpm2cpio`'s exit status; then
+   extracted desktop entry validation via `desktop-file-validate`, executable format (`file`) and
+   exact `LICENSE`/`THIRD_PARTY_NOTICES.md` contents.
 6. RPM internal digests via `rpm --dbpath <temp> -Kv` (an unsigned package still has valid header
    and payload digests).
 7. Optional `rpmlint` errors when `rpmlint` is installed (warnings are printed; local runs may
@@ -152,8 +160,8 @@ rpm -qp --dump artifacts/Kordexa-0.1.0-1.x86_64.rpm
 
 ## Install / remove on Fedora / RHEL-family
 
-This command applies to a local build or to the RPM asset of a future tagged release; there is
-**no RPM asset on the v0.1.0 release**:
+The published v0.1.0 release asset is `Kordexa-0.1.0-1.x86_64.rpm`. Download it with
+`SHA256SUMS.txt` from the official v0.1.0 GitHub Release, verify the checksum, then install:
 
 ```bash
 sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm

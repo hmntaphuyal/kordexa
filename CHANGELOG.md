@@ -9,8 +9,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Fedora/RHEL-family RPM packaging for x86_64, implemented after the v0.1.0 release for the next
-  tagged release (not part of the published v0.1.0 assets):
+- Fedora/RHEL-family RPM packaging for x86_64, implemented after the v0.1.0 tag and published in
+  the refreshed v0.1.0 release assets on 2026-12-22 (the `v0.1.0` tag is unchanged):
   - Tauri 2 `rpm` bundle target configured in `src-tauri/tauri.conf.json` with Epoch 0, Release 1,
     the shared desktop entry template, Apache-2.0 license and third-party notices, and validated
     runtime package dependencies (`webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`,
@@ -21,7 +21,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     files. `.deb` builds do not require RPM tooling.
   - `scripts/validate-rpm.sh` validates RPM metadata, exact payload, runtime dependencies,
     `root:root` ownership/modes, desktop entry, license/notices contents and internal digests
-    without installing the package, plus optional `rpmlint` when available.
+    without installing the package, plus optional `rpmlint` when available. Payload extraction
+    prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`, judging success by
+    the extracted payload so Ubuntu 24.04's `rpm2cpio` exit-status quirk no longer fails CI.
   - Shared expected-artifact checksum logic (`scripts/lib/release-artifacts.mjs`) and
     `scripts/checksums.mjs` now hash only the actual expected installers (`.deb`, `.rpm`, `.exe`),
     sort deterministically, fail on missing expected artifacts, and verify the generated
@@ -36,13 +38,34 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     a Downloads table with actual release links, Debian/Ubuntu and RPM-family install commands,
     Windows installer guidance, unsigned-build transparency, and an explanation that SHA-256
     checksums are not digital signatures. Documentation updated for platform/download status,
-    current v0.1.0 release assets, and the distinction between implemented RPM packaging and
-    pending native Fedora/RHEL-family runtime validation/publication.
-  - Local verification: RPM `Kordexa-0.1.0-1.x86_64.rpm` built on Debian 13 and validated with
-    `rpm -qip`/`rpm -qpl`/`rpm -qpR`/`rpm -qp --dump`/`rpm -Kv`, `desktop-file-validate` and
-    `sha256sum -c artifacts/SHA256SUMS.txt`; `rpmlint` was not available locally. Native
-    Fedora/RHEL-family install/launch/upgrade/remove testing remains pending, and the RPM is not
-    published on the v0.1.0 GitHub Release.
+    refreshed v0.1.0 release assets, and the distinction between built/validated RPM packaging
+    and pending native Fedora/RHEL-family runtime validation.
+  - Verification: RPM `Kordexa-0.1.0-1.x86_64.rpm` built locally on Debian 13 and in CI on
+    Ubuntu 24.04, validated with `rpm -qip`/`rpm -qpl`/`rpm -qpR`/`rpm -qp --dump`/`rpm -Kv`,
+    `desktop-file-validate` and `sha256sum -c artifacts/SHA256SUMS.txt`; `rpmlint` was not
+    available locally. Native Fedora/RHEL-family install/launch/upgrade/remove testing remains
+    pending.
+
+### Fixed
+
+- RPM CI validation on Ubuntu 24.04: the validator now extracts payloads with `rpm2archive -n` +
+  `tar` (falling back to `rpm2cpio` + `cpio` only when the extracted payload is complete), fixing
+  the false `could not extract RPM payload` failure caused by `rpm2cpio` writing a valid payload
+  and exiting with status 1.
+- Global Sync UI copying and group cleanup: added copy actions for Group Name, Group ID, Group
+  Secret and Key Fingerprint; added **Show Invitation / Copy Secret** backed by the keyring-aware
+  `sync_group_invitation` command; and made **Delete / Leave Group** a local removal action
+  available to pending, revoked and non-owner members so a mistyped group name saved in a join
+  request can be deleted. Shared sessions/folders are converted back to personal records and the
+  group secret is removed from the OS keyring.
+- Sync panel group reload now selects the next available group (or clears the selection) after
+  the active group is removed instead of keeping a stale group ID.
+
+### Changed
+
+- Refreshed the existing `v0.1.0` GitHub Release assets on 2026-12-22 with rebuilt
+  `Kordexa_0.1.0_amd64.deb`, `Kordexa-0.1.0-1.x86_64.rpm`, `Kordexa-Setup-x64.exe` and
+  `SHA256SUMS.txt`; the `v0.1.0` tag itself was not moved or replaced.
 
 ## [0.1.0] - 2026-12-20
 
@@ -153,7 +176,8 @@ First public pre-1.0 release, consolidating Milestones 1–12.
 - GitHub Actions CI (Linux and Windows Rust jobs, frontend checks, metadata versions) and reusable
   Linux `.deb` / Windows NSIS build workflows.
 - Tagged GitHub Release workflow with version verification, native Linux/Windows builds, release
-  notes, checksums and published `.deb`/`.exe` assets (RPM intentionally excluded).
+  notes, checksums and published `.deb`/`.exe` assets (RPM was initially excluded; the existing
+  v0.1.0 release assets were refreshed on 2026-12-22 to add the `.rpm`).
 - Linux `.deb` includes desktop entry, hicolor icons, `/usr/bin/kordexa`, Apache-2.0 copyright and
   third-party notices. Windows NSIS installer configured for per-user install, WebView2
   bootstrapper, LZMA compression and Start Menu folder.
@@ -164,9 +188,11 @@ First public pre-1.0 release, consolidating Milestones 1–12.
 - Global Sync automatic cross-device networking, TLS 1.3, Ed25519 signatures and VPN integration
   are future work; the TCP transport core is plaintext and not exposed as finished UI.
 - Backend-captured terminal history and cross-session search are planned.
-- RPM packaging is documentation-only; no RPM is built or published.
+- RPM packaging was not part of the original v0.1.0 tag; the refreshed v0.1.0 release assets
+  include an RPM built and metadata/payload-validated in CI and locally, but native
+  Fedora/RHEL-family runtime verification is still pending.
 - Builds are unsigned; Windows/macOS release signing and automatic updates are not configured.
-- Linux `.deb` was built and smoke-tested locally; the Windows installer was cross-built and
-  structurally inspected locally but is not installed or runtime-tested on Windows.
+- Linux `.deb` was built and smoke-tested locally; the refreshed Windows installer is built on
+  native Windows CI but is not installed or runtime-tested on Windows.
 
 [0.1.0]: https://github.com/hmntaphuyal/kordexa/releases/tag/v0.1.0

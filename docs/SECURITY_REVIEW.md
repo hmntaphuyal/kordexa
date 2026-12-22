@@ -113,7 +113,10 @@ D-Bus serialization; no known exploit advisory is attached.
   booleans such as `hasCredential`; references are skipped during serialization. TACACS import
   previews contain only label/button bar/colour/hasSecret and never send-string content.
 - Credential rotation writes the new secret, updates SQLite and deletes the old secret; failures
-  attempt cleanup. Deleting a session removes its keyring entry after the row.
+  attempt cleanup. Deleting a session removes its keyring entry after the row. Removing/leaving a
+  Sync group deletes its keyring group secret and converts shared records back to personal;
+  `sync_group_invitation` returns the secret only from the OS keyring for display/clipboard copy
+  and never writes it to SQLite.
 - **Settings → Danger Zone → Reset Application Data** clears Kordexa-owned data and enumerates
   credential entries owned by service `org.kordexa.desktop` (verifying service/ownership) before
   deleting only those entries; cleanup failures or stores that cannot be safely enumerated are
@@ -168,10 +171,14 @@ D-Bus serialization; no known exploit advisory is attached.
   is generated deterministically from only the actual expected release installers, fails when an
   expected artifact is missing, and is re-hashed for verification; release notes explain that
   SHA-256 checksums are integrity checks, not digital signatures.
-- RPM packaging was implemented after v0.1.0 for the next tagged release. A local RPM was built
-  and metadata/payload-validated on Debian with normalized `0755`/`0644` root-owned file modes,
-  and the RPM build job runs with read-only permissions. **No RPM asset is published in v0.1.0**,
-  and native Fedora/RHEL-family runtime testing remains pending.
+- RPM packaging was built and metadata/payload-validated on Debian and in CI on Ubuntu 24.04 with
+  normalized `0755`/`0644` root-owned file modes, and the RPM build job runs with read-only
+  permissions. The RPM is published in the refreshed v0.1.0 release assets (`v0.1.0` tag
+  unchanged). The validator prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
+  only when the extracted payload is complete, avoiding Ubuntu 24.04's `rpm2cpio` status quirk.
+  Native Fedora/RHEL-family runtime testing remains pending. The one-off release-asset refresh ran
+  its build jobs with read-only permissions and limited `contents: write` to the verification/upload
+  job.
 - Builds are unsigned in v0.1.0 and current development builds. Windows SmartScreen and Linux
   package/repository signing (including RPM/GPG signing) are not configured; no signing claim is
   made. Users should verify SHA-256 checksums from the official GitHub Release page before

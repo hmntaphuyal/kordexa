@@ -9,7 +9,7 @@ release, and download assets only from the official GitHub Release.
 | Platform | Download | Install / notes |
 | --- | --- | --- |
 | Linux x64 — Debian/Ubuntu | [`Kordexa_0.1.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa_0.1.0_amd64.deb) | `sudo apt install ./Kordexa_0.1.0_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | **Not published in v0.1.0** | RPM packaging is implemented after v0.1.0 for the next tagged release; a local build can be installed with `sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm`. No RPM asset exists on the v0.1.0 release yet |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.1.0-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa-0.1.0-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
 | Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
 | Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/SHA256SUMS.txt) | Verify downloaded files before installing |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
@@ -36,11 +36,11 @@ the bytes match the published checksum file; it is **not** a digital signature a
 who built or signed the artifact.
 
 On Debian/Ubuntu, uninstall with `sudo apt remove kordexa` (or `sudo apt purge kordexa`). On
-Fedora/RHEL-family systems (after RPM publication or from a local build), uninstall with
-`sudo dnf remove kordexa`. Application data in the platform app-data directory is intentionally
-left behind on uninstall; use **Settings → Danger Zone → Reset Application Data** before
-uninstalling to clear Kordexa-owned data and credentials. See [RPM_PACKAGING.md](RPM_PACKAGING.md)
-and [LINUX_BUILD.md](LINUX_BUILD.md) for packaging and verification details.
+Fedora/RHEL-family systems, uninstall with `sudo dnf remove kordexa`. Application data in the
+platform app-data directory is intentionally left behind on uninstall; use **Settings → Danger
+Zone → Reset Application Data** before uninstalling to clear Kordexa-owned data and credentials.
+See [RPM_PACKAGING.md](RPM_PACKAGING.md) and [LINUX_BUILD.md](LINUX_BUILD.md) for packaging and
+verification details.
 
 ## Saved Sessions & Telnet
 
@@ -191,8 +191,15 @@ Click the **info icon** beside the version in the bottom status bar to open the 
 Click the **Sync icon** in the top header to:
 
 - Create a Sync Group (you become its permanent Owner) or submit a join request.
+- Copy the Group Name, Group ID, Group Secret or Key Fingerprint with the per-field **Copy**
+  buttons. **Show Invitation / Copy Secret** retrieves the keyring-backed invitation again after
+  the initial dialog is dismissed.
 - Manage members, roles, temporary hosting, pause/resume, and key rotation.
 - Explicitly **Publish / Sync Now** to create immutable signed versions.
 - Export full/incremental portable JSON packages or validate/preview/apply offline imports.
 - Restore older versions as new official versions without erasing history.
+- Remove an unwanted or mistyped group with **Delete / Leave Group**. This is a local removal
+  action available even for pending or non-owner join requests: the group and its keyring secret
+  are removed from this device, and shared records become personal records; personal sessions are
+  never deleted.
 - View peer endpoints and the group audit log.

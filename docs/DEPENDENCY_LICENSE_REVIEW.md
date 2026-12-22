@@ -94,12 +94,12 @@ found.
 On Linux, GTK 3, WebKitGTK, JavaScriptCoreGTK and libsoup 3 are dynamic system libraries supplied
 by the distribution (LGPL-2.1+ / BSD-style) and are not bundled in the repository, `.deb` or `.rpm`
 payload's application code. The `.deb` declares runtime package dependencies on
-`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging was added after v0.1.0 (for the next tagged
-release) using the same dependency graph; the RPM declares runtime package dependencies on
-`webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`, `glib2`, `gdk-pixbuf2`, `cairo`,
-`dbus-libs`, `libgcc` and `glibc`. No additional bundled third-party libraries are introduced by
-RPM packaging. On Windows, Microsoft Edge WebView2 is provided by the OS/runtime bootstrapper, not
-redistributed in the repository.
+`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging was added after the v0.1.0 tag and is
+published in the refreshed v0.1.0 release assets using the same dependency graph; the RPM declares
+runtime package dependencies on `webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`,
+`glib2`, `gdk-pixbuf2`, `cairo`, `dbus-libs`, `libgcc` and `glibc`. No additional bundled
+third-party libraries are introduced by RPM packaging. On Windows, Microsoft Edge WebView2 is
+provided by the OS/runtime bootstrapper, not redistributed in the repository.
 
 ## Attribution and redistribution
 
