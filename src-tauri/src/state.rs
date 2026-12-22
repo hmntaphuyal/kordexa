@@ -1,8 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::credentials::CredentialStore;
 use crate::database::Database;
 use crate::services::KordexaService;
+use crate::sync::SyncReceiverInfo;
 use crate::telnet::{EventSink, TelnetManager};
 
 /// Managed Tauri state holding the SQLite database, credential store and
@@ -11,6 +12,7 @@ pub struct AppState {
     pub service: KordexaService,
     pub telnet: TelnetManager,
     pub telnet_sink: EventSink,
+    pub sync_receiver: Mutex<SyncReceiverInfo>,
 }
 
 impl AppState {
@@ -24,6 +26,13 @@ impl AppState {
             service: KordexaService::new(db, credentials),
             telnet,
             telnet_sink,
+            sync_receiver: Mutex::new(SyncReceiverInfo {
+                listening: false,
+                port: None,
+                addresses: Vec::new(),
+                endpoints: Vec::new(),
+                message: "Join request receiver has not started.".to_string(),
+            }),
         }
     }
 }

@@ -171,9 +171,12 @@ and `gnome-keyring-daemon` for keyring tests.
    duplicates are reported without failing the import and secrets live in the keyring.
 7. Settings: change theme, terminal font size and display scale, restart and confirm persistence
    and terminal refit. Confirm Fit, Search and Unicode 11 behavior.
-8. Global Sync: create/join a group, manage members, publish versions, export/import packages,
-   preview/apply, restore and inspect audit/peer records. Confirm no automated plaintext-TCP peer
-   sync is presented as a finished end-user workflow.
+8. Global Sync: create/join a group using both the one-code invitation and manual fields, manage
+   members, publish versions, export/import packages, preview/apply, restore and inspect
+   audit/peer records. Verify an invited device creates a pending member on the Owner after Refresh
+   or the members poll, test the backup join-request code fallback when the receiver is unreachable,
+   and confirm the Owner approval flow. Confirm automatic package sync is still not presented as a
+   finished end-user workflow, and note that join-request TCP delivery is plaintext (signed).
 9. Data Management: verify the displayed paths/counts/status/backup metadata, **Open Data
    Folder** and **Copy Database Path**; test each confirmed cleanup action (the same session
    cannot be submitted twice while busy; counts refresh after success); export a backup while WAL

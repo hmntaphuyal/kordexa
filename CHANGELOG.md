@@ -48,6 +48,16 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Global Sync invitation delivery and visibility: the Owner PC now runs a background receiver on
+  TCP ports 47120–47139 that accepts HMAC-signed join requests and adds invited devices as pending
+  members for approval. The Sync panel adds a visible **Refresh** action and periodic member
+  polling so arriving requests appear without restarting the app, and the Members tab includes
+  **Reject** for pending devices. Existing manual invitation fields remain supported.
+- Added one-code Sync invitations (`KDX-SYNC-1.…`) carrying group ID, name, secret, key version,
+  fingerprint and reachable Owner endpoints, plus a signed backup join request code
+  (`KDX-JOIN-1.…`) that can be pasted under **Members → Add Join Request Code** when LAN delivery
+  is blocked. Validation rejects malformed codes, tampered signatures/fingerprints, invalid
+  endpoints and revoked-device rejoin attempts; duplicate requests are idempotent.
 - RPM CI validation on Ubuntu 24.04: the validator now extracts payloads with `rpm2archive -n` +
   `tar` (falling back to `rpm2cpio` + `cpio` only when the extracted payload is complete), fixing
   the false `could not extract RPM payload` failure caused by `rpm2cpio` writing a valid payload

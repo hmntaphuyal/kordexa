@@ -99,6 +99,21 @@ export interface CreateGroupResult {
   invitation: GroupInvitation;
 }
 
+export interface JoinGroupResult {
+  group: SyncGroup;
+  delivered: boolean;
+  deliveryMessage: string;
+  joinRequestCode: string;
+}
+
+export interface SyncReceiverInfo {
+  listening: boolean;
+  port: number | null;
+  addresses: string[];
+  endpoints: string[];
+  message: string;
+}
+
 export interface SyncMember {
   id: string;
   groupId: string;

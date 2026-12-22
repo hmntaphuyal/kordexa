@@ -27,7 +27,7 @@ use crate::validation::{
 /// Application service combining SQLite persistence with OS credential
 /// storage. All Tauri commands are thin wrappers around this type.
 pub struct KordexaService {
-    db: Database,
+    db: Arc<Database>,
     credentials: Arc<dyn CredentialStore>,
     maintenance_active: AtomicBool,
 }
@@ -48,10 +48,20 @@ impl Drop for MaintenanceGuard<'_> {
 impl KordexaService {
     pub fn new(db: Database, credentials: Arc<dyn CredentialStore>) -> Self {
         Self {
-            db,
+            db: Arc::new(db),
             credentials,
             maintenance_active: AtomicBool::new(false),
         }
+    }
+
+    /// Shared database handle for background sync receivers.
+    pub fn database(&self) -> Arc<Database> {
+        Arc::clone(&self.db)
+    }
+
+    /// Shared credential store handle for background sync receivers.
+    pub fn credentials(&self) -> Arc<dyn CredentialStore> {
+        Arc::clone(&self.credentials)
     }
 
     /// Acquires exclusive access to destructive data-management operations.

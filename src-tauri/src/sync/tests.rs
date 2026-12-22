@@ -10,11 +10,12 @@ use crate::sync::transport::{
     download_from_best_peer, start_peer_server, PeerRequest, PeerRequestHandler, PeerResponse,
 };
 use crate::sync::{
-    add_member_request, apply_verified_package, approve_or_revoke_member, create_group,
-    delete_group, export_package_json, group_invitation, handle_peer_request, join_group_request,
-    list_audit_events, list_groups, list_members, list_versions, preview_package_import,
-    publish_version, record_tombstone, restore_version_as_new, transfer_ownership,
-    CreateGroupInput, JoinGroupInput,
+    accept_join_request_code, add_member_request, apply_verified_package, approve_or_revoke_member,
+    build_join_request_code, create_group, delete_group, deliver_join_request,
+    encode_invitation_code, export_package_json, group_invitation, handle_peer_request,
+    join_group_request, list_audit_events, list_groups, list_members, list_versions,
+    parse_invitation_code, preview_package_import, publish_version, record_tombstone,
+    restore_version_as_new, rotate_group_key, transfer_ownership, CreateGroupInput, JoinGroupInput,
 };
 use crate::tacacs::{
     create_tacacs_credential, list_syncable_tacacs_credentials, resolve_tacacs_for_login,
@@ -22,7 +23,7 @@ use crate::tacacs::{
 };
 
 struct TestPeerHandler {
-    db: Database,
+    db: Arc<Database>,
     creds: Arc<MemoryCredentialStore>,
 }
 
@@ -193,6 +194,8 @@ fn pending_join_request_can_be_removed_locally_without_deleting_user_data() {
                     display_name: "Staff".to_string(),
                     device_name: "Staff-PC".to_string(),
                     role: Some("viewer".to_string()),
+                    key_version: None,
+                    owner_address: None,
                 },
             )?;
             insert_session(
@@ -315,6 +318,8 @@ fn owner_permissions_tombstones_restore_and_personal_isolation() {
                     display_name: "Bob".to_string(),
                     device_name: "Bob-PC".to_string(),
                     role: Some("viewer".to_string()),
+                    key_version: None,
+                    owner_address: None,
                 },
             )?;
             let members = list_members(conn, &gid)?;
@@ -443,6 +448,8 @@ fn distributed_temporary_host_serves_staff_when_owner_offline() {
                         display_name: "Office-Host".to_string(),
                         device_name: "Always-On-Box".to_string(),
                         role: Some("temp_host".to_string()),
+                        key_version: None,
+                        owner_address: None,
                     },
                 )?;
                 let members = list_members(conn, &gid)?;
@@ -485,7 +492,7 @@ fn distributed_temporary_host_serves_staff_when_owner_offline() {
             "127.0.0.1",
             0,
             Arc::new(TestPeerHandler {
-                db: host_db,
+                db: Arc::new(host_db),
                 creds: host_creds.clone(),
             }),
         )
@@ -508,6 +515,327 @@ fn distributed_temporary_host_serves_staff_when_owner_offline() {
             .get_secret(&group_secret_ref(&gid, 1))
             .unwrap()
             .is_some());
+
+        server.stop();
+    });
+}
+
+#[test]
+fn invitation_code_roundtrips_and_rejects_tampering_or_invalid_endpoints() {
+    let db = Database::open_in_memory().expect("db");
+    let creds = MemoryCredentialStore::default();
+    let created = db
+        .with_conn(|conn| {
+            create_group(
+                conn,
+                &creds,
+                &CreateGroupInput {
+                    name: "One-Code-Group".to_string(),
+                    owner_name: "Owner".to_string(),
+                    device_name: "Owner-PC".to_string(),
+                },
+            )
+        })
+        .expect("create group");
+
+    let code = encode_invitation_code(
+        &created.invitation,
+        &[
+            "192.168.1.20:47120".to_string(),
+            "owner.example:47121".to_string(),
+        ],
+    )
+    .expect("encode invitation");
+    assert!(code.starts_with(crate::sync::INVITATION_CODE_PREFIX));
+
+    let parsed = parse_invitation_code(&code).expect("parse invitation");
+    assert_eq!(parsed.group_id, created.group.id);
+    assert_eq!(parsed.group_name, "One-Code-Group");
+    assert_eq!(parsed.key_version, 1);
+    assert_eq!(parsed.key_fingerprint, created.invitation.key_fingerprint);
+    assert_eq!(parsed.group_secret, created.invitation.group_secret);
+    assert_eq!(
+        parsed.endpoints,
+        vec![
+            "192.168.1.20:47120".to_string(),
+            "owner.example:47121".to_string()
+        ]
+    );
+
+    // A malformed code is rejected with a clear validation error.
+    assert!(parse_invitation_code("not-a-sync-code").is_err());
+    assert!(parse_invitation_code("KDX-SYNC-1.!!!").is_err());
+
+    // Editing the fingerprint must fail code verification.
+    let mut tampered = created.invitation.clone();
+    tampered.key_fingerprint = "0".repeat(64);
+    let tampered_code = encode_invitation_code(&tampered, &[]).expect("encode tampered");
+    let error = parse_invitation_code(&tampered_code).expect_err("tampered code rejected");
+    assert!(error.to_string().contains("fingerprint"));
+
+    // Owner endpoints are validated before being embedded.
+    assert!(encode_invitation_code(&created.invitation, &["missing-port".to_string()]).is_err());
+    assert!(encode_invitation_code(&created.invitation, &["host:0".to_string()]).is_err());
+}
+
+#[test]
+fn rotated_key_is_carried_by_invitation_and_join_request_verifies_on_owner() {
+    let owner_db = Database::open_in_memory().expect("owner db");
+    let owner_creds = MemoryCredentialStore::default();
+    let created = owner_db
+        .with_conn(|conn| {
+            create_group(
+                conn,
+                &owner_creds,
+                &CreateGroupInput {
+                    name: "Rotated-Group".to_string(),
+                    owner_name: "Owner".to_string(),
+                    device_name: "Owner-PC".to_string(),
+                },
+            )
+        })
+        .expect("create group");
+    let gid = created.group.id.clone();
+
+    let rotated = owner_db
+        .with_conn(|conn| rotate_group_key(conn, &owner_creds, &gid))
+        .expect("rotate key");
+    assert_eq!(rotated.key_version, 2);
+    let code = encode_invitation_code(&rotated, &["127.0.0.1:47120".to_string()])
+        .expect("encode rotated invitation");
+    let parsed = parse_invitation_code(&code).expect("parse rotated invitation");
+    assert_eq!(parsed.key_version, 2);
+    assert_eq!(parsed.group_secret, rotated.group_secret);
+
+    let staff_db = Database::open_in_memory().expect("staff db");
+    let staff_creds = MemoryCredentialStore::default();
+    let join_code = staff_db
+        .with_conn(|conn| {
+            let group = join_group_request(
+                conn,
+                &staff_creds,
+                &JoinGroupInput {
+                    group_id: parsed.group_id.clone(),
+                    group_name: parsed.group_name.clone(),
+                    group_secret: parsed.group_secret.clone(),
+                    display_name: "Staff".to_string(),
+                    device_name: "Staff-PC".to_string(),
+                    role: Some("viewer".to_string()),
+                    key_version: Some(parsed.key_version),
+                    owner_address: None,
+                },
+            )?;
+            assert_eq!(group.key_version, 2);
+            build_join_request_code(conn, &staff_creds, &gid)
+        })
+        .expect("build join request with rotated key");
+    assert!(staff_creds
+        .get_secret(&group_secret_ref(&gid, 2))
+        .expect("read secret")
+        .is_some());
+
+    let member = owner_db
+        .with_conn(|conn| accept_join_request_code(conn, &owner_creds, &join_code))
+        .expect("accept rotated join request");
+    assert_eq!(member.group_id, gid);
+    assert_eq!(member.status, "pending");
+    assert_eq!(member.display_name, "Staff");
+}
+
+#[test]
+fn signed_join_request_creates_pending_owner_member_and_handles_duplicates() {
+    let owner_db = Database::open_in_memory().expect("owner db");
+    let owner_creds = MemoryCredentialStore::default();
+    let created = owner_db
+        .with_conn(|conn| {
+            create_group(
+                conn,
+                &owner_creds,
+                &CreateGroupInput {
+                    name: "Join-Group".to_string(),
+                    owner_name: "Owner".to_string(),
+                    device_name: "Owner-PC".to_string(),
+                },
+            )
+        })
+        .expect("create group");
+    let gid = created.group.id.clone();
+
+    let staff_db = Database::open_in_memory().expect("staff db");
+    let staff_creds = MemoryCredentialStore::default();
+    let join_code = staff_db
+        .with_conn(|conn| {
+            join_group_request(
+                conn,
+                &staff_creds,
+                &JoinGroupInput {
+                    group_id: gid.clone(),
+                    group_name: "Join-Group".to_string(),
+                    group_secret: created.invitation.group_secret.clone(),
+                    display_name: "Invited Staff".to_string(),
+                    device_name: "Staff-Laptop".to_string(),
+                    role: Some("editor".to_string()),
+                    key_version: None,
+                    owner_address: None,
+                },
+            )?;
+            build_join_request_code(conn, &staff_creds, &gid)
+        })
+        .expect("build join request");
+
+    // The owner receives the pending member through the peer handler.
+    let response = owner_db
+        .with_conn(|conn| {
+            Ok(handle_peer_request(
+                conn,
+                &owner_creds,
+                PeerRequest::JoinRequest {
+                    request_code: join_code.clone(),
+                },
+            ))
+        })
+        .expect("receive request");
+    let member_id = match response {
+        PeerResponse::JoinRequestAccepted {
+            group_id,
+            member_id,
+            status,
+        } => {
+            assert_eq!(group_id, gid);
+            assert_eq!(status, "pending");
+            member_id
+        }
+        other => panic!("unexpected peer response: {other:?}"),
+    };
+
+    let members = owner_db
+        .with_conn(|conn| list_members(conn, &gid))
+        .expect("list owner members");
+    assert!(members.iter().any(|m| {
+        m.id == member_id
+            && m.display_name == "Invited Staff"
+            && m.device_name == "Staff-Laptop"
+            && m.role == "editor"
+            && m.status == "pending"
+    }));
+
+    // Re-sending the same request is idempotent and does not duplicate rows.
+    let duplicate = owner_db
+        .with_conn(|conn| accept_join_request_code(conn, &owner_creds, &join_code))
+        .expect("duplicate request accepted idempotently");
+    assert_eq!(duplicate.id, member_id);
+    let members_after_duplicate = owner_db
+        .with_conn(|conn| list_members(conn, &gid))
+        .expect("list members after duplicate");
+    assert_eq!(members_after_duplicate.len(), members.len());
+
+    // Owner can approve the pending device, making it active.
+    let approved = owner_db
+        .with_conn(|conn| approve_or_revoke_member(conn, &gid, &member_id, "active", None))
+        .expect("approve pending member");
+    assert_eq!(approved.status, "active");
+
+    // Tampered request code is rejected.
+    let mut tampered_code = join_code.clone();
+    let last = tampered_code.pop().unwrap();
+    tampered_code.push(if last == 'A' { 'B' } else { 'A' });
+    let tampered =
+        owner_db.with_conn(|conn| accept_join_request_code(conn, &owner_creds, &tampered_code));
+    assert!(tampered.is_err());
+
+    // Revoked devices cannot rejoin with an old request code.
+    owner_db
+        .with_conn(|conn| approve_or_revoke_member(conn, &gid, &member_id, "revoked", None))
+        .expect("revoke member");
+    let revoked = owner_db
+        .with_conn(|conn| accept_join_request_code(conn, &owner_creds, &join_code))
+        .expect_err("revoked device rejected");
+    assert!(revoked.to_string().contains("revoked"));
+
+    // A request for a group unknown on this owner is rejected.
+    let wrong_owner_db = Database::open_in_memory().expect("other owner db");
+    let wrong_owner_creds = MemoryCredentialStore::default();
+    let wrong = wrong_owner_db
+        .with_conn(|conn| accept_join_request_code(conn, &wrong_owner_creds, &join_code))
+        .expect_err("unknown group rejected");
+    assert!(wrong.to_string().contains("not managed"));
+}
+
+#[test]
+fn join_request_delivery_over_tcp_and_manual_fallback() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    runtime.block_on(async {
+        let owner_db = Arc::new(Database::open_in_memory().expect("owner db"));
+        let owner_creds = Arc::new(MemoryCredentialStore::default());
+        let created = owner_db
+            .with_conn(|conn| {
+                create_group(
+                    conn,
+                    owner_creds.as_ref(),
+                    &CreateGroupInput {
+                        name: "LAN-Group".to_string(),
+                        owner_name: "Owner".to_string(),
+                        device_name: "Owner-PC".to_string(),
+                    },
+                )
+            })
+            .expect("create group");
+        let gid = created.group.id.clone();
+
+        let staff_db = Database::open_in_memory().expect("staff db");
+        let staff_creds = MemoryCredentialStore::default();
+        let join_code = staff_db
+            .with_conn(|conn| {
+                join_group_request(
+                    conn,
+                    &staff_creds,
+                    &JoinGroupInput {
+                        group_id: gid.clone(),
+                        group_name: "LAN-Group".to_string(),
+                        group_secret: created.invitation.group_secret.clone(),
+                        display_name: "LAN Staff".to_string(),
+                        device_name: "LAN-PC".to_string(),
+                        role: Some("viewer".to_string()),
+                        key_version: None,
+                        owner_address: None,
+                    },
+                )?;
+                build_join_request_code(conn, &staff_creds, &gid)
+            })
+            .expect("build join request");
+
+        let server = start_peer_server(
+            "127.0.0.1",
+            0,
+            Arc::new(TestPeerHandler {
+                db: owner_db.clone(),
+                creds: owner_creds.clone(),
+            }),
+        )
+        .await
+        .expect("start owner receiver");
+
+        let endpoint = format!("127.0.0.1:{}", server.local_port);
+        let (delivered, message) =
+            deliver_join_request(std::slice::from_ref(&endpoint), &join_code).await;
+        assert!(delivered, "delivery failed: {message}");
+        assert!(message.contains(&endpoint));
+
+        let members = owner_db
+            .with_conn(|conn| list_members(conn, &gid))
+            .expect("list owner members");
+        assert!(members
+            .iter()
+            .any(|m| m.display_name == "LAN Staff" && m.status == "pending"));
+
+        // Without an included Owner endpoint the invited device gets the
+        // manual Join Request Code fallback instructions.
+        let (fallback_delivered, fallback_message) = deliver_join_request(&[], &join_code).await;
+        assert!(!fallback_delivered);
+        assert!(fallback_message.contains("Join Request Code"));
 
         server.stop();
     });

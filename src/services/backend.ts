@@ -22,10 +22,12 @@ import type {
   CreateGroupResult,
   GroupInvitation,
   ImportDiffPreview,
+  JoinGroupResult,
   SyncAuditEvent,
   SyncGroup,
   SyncMember,
   SyncPeerRecord,
+  SyncReceiverInfo,
   SyncVersionSummary,
   TacacsCredential,
   TacacsCredentialInput,
@@ -340,9 +342,36 @@ export async function syncJoinGroup(input: {
   displayName: string;
   deviceName: string;
   role?: string;
-}): Promise<SyncGroup> {
+  keyVersion?: number;
+  ownerAddress?: string;
+}): Promise<JoinGroupResult> {
   requireDesktopBackend();
-  return invoke<SyncGroup>('sync_join_group', { input });
+  return invoke<JoinGroupResult>('sync_join_group', { input });
+}
+
+export async function syncJoinGroupByCode(input: {
+  code: string;
+  displayName: string;
+  deviceName: string;
+  role?: string;
+}): Promise<JoinGroupResult> {
+  requireDesktopBackend();
+  return invoke<JoinGroupResult>('sync_join_group_by_code', { input });
+}
+
+export async function syncImportJoinRequestCode(code: string): Promise<SyncMember> {
+  requireDesktopBackend();
+  return invoke<SyncMember>('sync_import_join_request_code', { code });
+}
+
+export async function syncInvitationCode(groupId: string): Promise<string> {
+  requireDesktopBackend();
+  return invoke<string>('sync_invitation_code', { groupId });
+}
+
+export async function syncReceiverInfo(): Promise<SyncReceiverInfo> {
+  requireDesktopBackend();
+  return invoke<SyncReceiverInfo>('sync_receiver_info');
 }
 
 export async function syncListMembers(groupId: string): Promise<SyncMember[]> {

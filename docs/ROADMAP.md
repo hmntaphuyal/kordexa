@@ -13,7 +13,7 @@ notes; it does not imply every operating system or desktop distribution has been
 | 5. Temporary Telnet Connection | Lightning-bolt action, in-memory-only credentials, `TEMP` tab badge, no SQLite persistence | **Complete** |
 | 6. Legacy XML Import | Vendor-specific XML import was removed from the UI and backend; existing database migrations remain compatible | **Removed** |
 | 7. Linux Identity & Icon | High-contrast app icon, full Tauri icon set, hicolor icon installer, `.desktop` entry, packaging documentation | **Complete** (distribution-level install check recommended per distro) |
-| 8. Global Configuration Sync | Local/offline groups, RBAC, signed versions, tombstones, portable package export/import, restore, peer records, audit log; TCP peer transport core with tests | **Local workflows complete; remote transport hardening pending** (Ed25519, TLS 1.3, automatic discovery and VPN are future work) |
+| 8. Global Configuration Sync | Local/offline groups, RBAC, signed versions, tombstones, portable package export/import, restore, peer records, audit log; one-code invitations, signed join-request delivery receiver, refresh/polling UI; TCP peer transport core with tests | **Local workflows and invite delivery complete; remote package transport hardening pending** (Ed25519, TLS 1.3, automatic discovery and VPN are future work) |
 | 9. Per-TACACS Credential Sync Control | Reusable TACACS manager, OS keyring storage, `Sync` checkbox (default on), backend export/sync exclusion, login autofill, Send String | **Complete** |
 | 10. Production Hardening & Desktop Polish | Dense native-style UI, display scale, theme overrides, keyboard shortcuts, error mapping, cleanup, packaging checks | **Complete** |
 | 11. TACACS Import & Connection Polish | Right-click TACACS bar Add/Import context menu, TACACS button-bar text import with keyring storage and preview, About in status bar, automatic saved/temporary connections, toolbar Reconnect | **Complete** |
@@ -29,10 +29,11 @@ notes; it does not imply every operating system or desktop distribution has been
 - **Milestone 5** added temporary in-memory-only Telnet connections.
 - **Milestone 7** ships the app icon across Tauri targets, hicolor icon installation and a
   matching `.desktop` entry with `StartupWMClass`.
-- **Milestone 8** implemented local sync-group/version/import/export/audit workflows and a tested
-  TCP JSON-line transport core. The transport is currently plaintext TCP with symmetric
-  HMAC-SHA256 signing and is not exposed as an automated cross-device sync UI. Do not expose it to
-  untrusted networks.
+- **Milestone 8** implemented local sync-group/version/import/export/audit workflows, one-code
+  invitations, a signed join-request delivery receiver (TCP 47120–47139), a manual join-request
+  code fallback, refresh/polling UI, and a tested TCP JSON-line transport core. Automatic package
+  sync is still not exposed as an end-user workflow. The transport is plaintext TCP with symmetric
+  HMAC-SHA256 signing; do not expose it to untrusted networks.
 - **Milestone 10** consolidated the compact desktop UI, added persisted display zoom (75–175%),
   larger icons/typography, theme overrides and keyboard shortcuts.
 - **Milestone 11** added TACACS button-bar text import, relocated About to the status bar, removed

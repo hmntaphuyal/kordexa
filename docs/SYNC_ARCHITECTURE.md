@@ -69,10 +69,37 @@ secret and converts shared sessions/folders back to personal records without del
 data. The keyring-backed `sync_group_invitation` command lets the UI show or copy the invitation
 again without storing the group secret in SQLite.
 
+## One-Code Invitations and Join-Request Delivery
+
+The Sync UI supports both the original manual invitation fields and a compact one-code flow:
+
+- **Invitation code** (`KDX-SYNC-1.<base64url JSON>`): carries group ID, group name, key version,
+  key fingerprint, group secret and up to eight Owner receiver endpoints. Parsing validates the
+  format, field lengths, endpoint syntax and key fingerprint before any local group is created.
+  The code contains the group secret, so it must be shared through a secure channel.
+- **Join request code** (`KDX-JOIN-1.<base64url JSON>`): a pending device signs its member/device
+  identity and chosen role with HMAC-SHA256 derived from the group secret using the
+  domain-separated purpose `join-request:v1`. It contains no group secret.
+- **Owner receiver**: Kordexa starts a background TCP JSON-line receiver on the first available
+  port in `47120..=47139` and binds all interfaces. The request handler only accepts the
+  `joinRequest` peer message (signed request code) before membership; package status/fetch requests
+  still require active-member auth tokens. Accepted requests create a `pending` member row in the
+  Owner's local SQLite database, appear in the Members tab after Refresh or the periodic reload,
+  and are deduplicated by device ID. Revoked devices cannot rejoin with an old code, and tampered or
+  outdated-key codes are rejected. The Owner still explicitly approves or rejects each request.
+- **Manual fallback**: if the invited device cannot reach the Owner's receiver, it shows the signed
+  join request code. The Owner pastes it into **Members → Add Join Request Code**, which applies the
+  same validation and creates the same pending member row. No central server is required.
+
 ## Security Model & Known Limitations
 
 - Current build uses offline-cached maintained RustCrypto crates: `getrandom`, `sha2`, `hkdf`,
   `hmac`. Group secrets are stored exclusively in the OS keyring.
+- Join-request delivery uses **plaintext TCP** (JSON-line framing, same 10-second timeout and
+  bounded frames as the core transport) over the local network. The signed request protects
+  integrity/authenticity and does not expose the group secret, but an on-path observer can see
+  member/device names and metadata. Use the manual join request code instead when the network is
+  untrusted. Automatic package download/discovery is still not wired into the UI.
 - **Planned upgrades (when online crates are added):**
   - Replace symmetric HMAC-SHA256 package signing with asymmetric per-device **Ed25519**
     signatures so Temporary Hosts cannot hold a shared signing key.

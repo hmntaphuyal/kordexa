@@ -81,14 +81,22 @@ verification boundary.
   **Delete / Leave Group** removes pending or mistyped join requests locally without deleting
   personal data. Group signing secrets live in the OS keyring and personal records are not
   modified. See [docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md).
+- **Invitation delivery and one-code join**: share a one-code invitation containing group
+  details and Owner receiver addresses, or keep using the manual fields. The Owner PC runs a
+  background receiver on TCP ports 47120–47139 that accepts signed join requests and adds pending
+  devices to the Members tab; a Refresh button and periodic member reload surface them. A
+  signed backup join request code can be pasted under Members when LAN delivery is blocked. The
+  receiver uses plaintext TCP (HMAC-signed requests), so use the manual code fallback on untrusted
+  networks.
 
 ### Implemented core with limited user-facing scope
 
 - **Peer transport core**: an async TCP JSON-line peer listener/client and temporary-host test
-  flow exist in `src-tauri/src/sync/transport.rs` and are covered by Rust tests, but automatic
-  cross-device sync (starting a host, discovering peers and downloading packages) is not yet
-  exposed as an end-user sync workflow. The transport is currently plaintext TCP and uses
-  symmetric HMAC-SHA256 package signing; do not expose it to untrusted networks.
+  flow exist in `src-tauri/src/sync/transport.rs` and are covered by Rust tests. The Owner
+  join-request receiver is wired into the app, while automatic package sync (peer discovery,
+  starting/stopping a temporary host from the UI and downloading packages) is still not exposed as
+  an end-user workflow. The transport is currently plaintext TCP and uses symmetric HMAC-SHA256
+  signing; do not expose it to untrusted networks.
 
 ### Planned or experimental (not part of the v0.1.0 feature guarantee)
 

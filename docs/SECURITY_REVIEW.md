@@ -95,10 +95,16 @@ D-Bus serialization; no known exploit advisory is attached.
   disconnect/window exit. Telnet is plaintext by protocol. The UI keeps a non-blocking warning in
   the status bar and terminal notice; sessions do not silently claim encryption.
 - **Global Sync transport** (`src-tauri/src/sync/transport.rs`): async TCP JSON-line listener/client
-  with 10 s timeout and 32 MiB frame cap, HMAC-bound device auth token, tests only in this release
-  and not exposed as an automated sync UI (`dead_code` allow). It is plaintext TCP and uses
-  symmetric HMAC-SHA256 package signing derived via HKDF-SHA256. Do not enable or expose it to
-  untrusted networks. TLS 1.3, asymmetric Ed25519 signatures, NAT traversal and VPN integration are
+  with 10 s timeout and 32 MiB frame cap, HMAC-bound device auth token, and a background Owner
+  join-request receiver bound to all interfaces on the first free port in `47120..=47139`. The
+  receiver accepts only `joinRequest` messages carrying signed `KDX-JOIN-1.` request codes; codes
+  are signature-verified against the group secret, bounded to 8 KiB, deduplicated by device ID and
+  require explicit Owner approval before membership becomes active. Invitation codes
+  (`KDX-SYNC-1.`) include the group secret and must be shared securely. Automatic package
+  discovery/download is still not exposed as an end-user workflow. The transport is plaintext TCP
+  and uses symmetric HMAC-SHA256 signing derived via HKDF-SHA256; a firewall-blocked or untrusted
+  network can use the manual join-request code fallback instead. Do not expose it to untrusted
+  networks. TLS 1.3, asymmetric Ed25519 signatures, NAT traversal and VPN integration are
   explicitly future work documented in `docs/SYNC_ARCHITECTURE.md`.
 - Frontend cannot initiate sockets directly.
 

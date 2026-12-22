@@ -13,16 +13,21 @@ pub mod transport;
 mod tests;
 
 use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::credentials::CredentialStore;
+use crate::database::Database;
 use crate::error::AppError;
 use crate::sync::crypto::{
     derive_device_token, generate_group_id, generate_group_secret, group_secret_ref,
-    key_fingerprint,
+    key_fingerprint, sign_with_purpose, verify_with_purpose,
 };
 use crate::sync::package::{
     build_signed_package, compute_diff_preview, validate_signed_package, ChangeManifest,
@@ -30,8 +35,15 @@ use crate::sync::package::{
     SignedSyncPackage, TombstoneRecord, PACKAGE_FORMAT, PACKAGE_SCHEMA_VERSION,
 };
 use crate::sync::permissions::{parse_permissions_json, require_permission, Permission, Role};
-use crate::sync::transport::{PeerRequest, PeerResponse};
+use crate::sync::transport::{
+    start_peer_server, submit_join_request, PeerRequest, PeerRequestHandler, PeerResponse,
+};
 use crate::tacacs::list_syncable_tacacs_credentials;
+
+pub const INVITATION_CODE_PREFIX: &str = "KDX-SYNC-1.";
+pub const JOIN_REQUEST_CODE_PREFIX: &str = "KDX-JOIN-1.";
+const MAX_SYNC_CODE_LEN: usize = 8192;
+const JOIN_REQUEST_SIGNING_PURPOSE: &str = "join-request:v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,6 +169,77 @@ pub struct JoinGroupInput {
     pub display_name: String,
     pub device_name: String,
     pub role: Option<String>,
+    /// Key version embedded in an invitation code. Existing manual fields omit
+    /// this and continue to use version 1.
+    #[serde(default)]
+    pub key_version: Option<u32>,
+    /// Optional Owner PC endpoint (`host:port`) for automatic join-request delivery.
+    #[serde(default)]
+    pub owner_address: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinByCodeInput {
+    pub code: String,
+    pub display_name: String,
+    pub device_name: String,
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinGroupResult {
+    pub group: SyncGroup,
+    pub delivered: bool,
+    pub delivery_message: String,
+    /// Signed one-code join request the invited device can send back to the
+    /// Owner when automatic LAN delivery is unavailable.
+    pub join_request_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReceiverInfo {
+    pub listening: bool,
+    pub port: Option<u16>,
+    pub addresses: Vec<String>,
+    pub endpoints: Vec<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationCodePayload {
+    pub version: u8,
+    pub group_id: String,
+    pub group_name: String,
+    pub key_version: u32,
+    pub key_fingerprint: String,
+    pub group_secret: String,
+    #[serde(default)]
+    pub endpoints: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JoinRequestClaims {
+    version: u8,
+    group_id: String,
+    group_name: String,
+    member_id: String,
+    device_id: String,
+    display_name: String,
+    device_name: String,
+    role: String,
+    created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JoinRequestEnvelope {
+    claims: JoinRequestClaims,
+    signature: String,
 }
 
 fn validate_non_empty(label: &str, raw: &str, max: usize) -> Result<String, AppError> {
@@ -168,6 +251,71 @@ fn validate_non_empty(label: &str, raw: &str, max: usize) -> Result<String, AppE
         )));
     }
     Ok(trimmed.to_string())
+}
+
+fn validate_endpoint(endpoint: &str) -> Result<String, AppError> {
+    let trimmed = endpoint.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 255
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(AppError::Validation(
+            "Owner address must be a valid host:port endpoint.".to_string(),
+        ));
+    }
+    let (host, port_raw) = trimmed.rsplit_once(':').ok_or_else(|| {
+        AppError::Validation(
+            "Owner address must use host:port format (for example 192.168.1.10:47120).".to_string(),
+        )
+    })?;
+    if host.is_empty() {
+        return Err(AppError::Validation(
+            "Owner address is missing a host.".to_string(),
+        ));
+    }
+    let port: u16 = port_raw.parse().map_err(|_| {
+        AppError::Validation("Owner address port must be between 1 and 65535.".to_string())
+    })?;
+    if port == 0 {
+        return Err(AppError::Validation(
+            "Owner address port must be between 1 and 65535.".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Splits and validates a comma/newline separated Owner endpoint list.
+pub fn normalize_endpoints(raw: Option<&str>) -> Result<Vec<String>, AppError> {
+    let mut endpoints = Vec::new();
+    if let Some(raw) = raw {
+        for part in raw.split([',', ';', '\n']) {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            let endpoint = validate_endpoint(part)?;
+            if !endpoints.contains(&endpoint) {
+                endpoints.push(endpoint);
+            }
+            if endpoints.len() > 8 {
+                return Err(AppError::Validation(
+                    "At most 8 Owner address endpoints are supported.".to_string(),
+                ));
+            }
+        }
+    }
+    Ok(endpoints)
+}
+
+fn parse_endpoint(endpoint: &str) -> Result<(String, u16), AppError> {
+    let validated = validate_endpoint(endpoint)?;
+    let (host, port_raw) = validated
+        .rsplit_once(':')
+        .ok_or_else(|| AppError::Validation("Invalid Owner address.".to_string()))?;
+    let port: u16 = port_raw
+        .parse()
+        .map_err(|_| AppError::Validation("Invalid Owner address port.".to_string()))?;
+    Ok((host.to_string(), port))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -363,9 +511,15 @@ pub fn join_group_request(
     let group_name = validate_non_empty("Group name", &input.group_name, 120)?;
     let display_name = validate_non_empty("Member name", &input.display_name, 120)?;
     let device_name = validate_non_empty("Device name", &input.device_name, 120)?;
-    if input.group_secret.trim().len() < 16 {
+    if input.group_secret.trim().len() < 16 || input.group_secret.len() > 512 {
         return Err(AppError::Validation(
             "Group secret is invalid or too short.".to_string(),
+        ));
+    }
+    let key_version = input.key_version.unwrap_or(1);
+    if key_version == 0 || key_version > 1_000_000 {
+        return Err(AppError::Validation(
+            "Group key version is invalid.".to_string(),
         ));
     }
 
@@ -377,8 +531,9 @@ pub fn join_group_request(
         Some("temp_host") => "temp_host",
         _ => "viewer",
     };
-    let fingerprint = key_fingerprint(&input.group_secret, &group_id)?;
-    credentials.set_secret(&group_secret_ref(&group_id, 1), &input.group_secret)?;
+    let group_secret = input.group_secret.trim();
+    let fingerprint = key_fingerprint(group_secret, &group_id)?;
+    credentials.set_secret(&group_secret_ref(&group_id, key_version), group_secret)?;
 
     let tx = connection.transaction()?;
     tx.execute(
@@ -390,11 +545,18 @@ pub fn join_group_request(
         ) VALUES (
             ?1, ?2, 'pending-owner', 'pending-owner', ?3, ?4,
             0, 0, 0, 0,
-            0, 20, ?5, 1,
+            0, 20, ?5, ?6,
             strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
             strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         )",
-        params![group_id, group_name, member_id, device_id, fingerprint],
+        params![
+            group_id,
+            group_name,
+            member_id,
+            device_id,
+            fingerprint,
+            key_version as i64
+        ],
     )?;
     tx.execute(
         "INSERT INTO sync_members (
@@ -869,6 +1031,480 @@ pub fn rotate_group_key(
         key_fingerprint: new_fingerprint,
         group_secret: new_secret,
     })
+}
+
+/// Encodes the visible invitation fields and any Owner receiver endpoints into
+/// one copy-pasteable code. The code contains the group secret and must be
+/// shared through a secure channel.
+pub fn encode_invitation_code(
+    invitation: &GroupInvitation,
+    endpoints: &[String],
+) -> Result<String, AppError> {
+    let mut normalized = Vec::new();
+    for endpoint in endpoints {
+        let endpoint = validate_endpoint(endpoint)?;
+        if !normalized.contains(&endpoint) {
+            normalized.push(endpoint);
+        }
+    }
+    let payload = InvitationCodePayload {
+        version: 1,
+        group_id: invitation.group_id.clone(),
+        group_name: invitation.group_name.clone(),
+        key_version: invitation.key_version,
+        key_fingerprint: invitation.key_fingerprint.clone(),
+        group_secret: invitation.group_secret.clone(),
+        endpoints: normalized,
+    };
+    let json = serde_json::to_vec(&payload)
+        .map_err(|e| AppError::Validation(format!("Unable to encode invitation code: {e}")))?;
+    Ok(format!(
+        "{INVITATION_CODE_PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(json)
+    ))
+}
+
+/// Parses and validates a one-code invitation, including its key fingerprint.
+pub fn parse_invitation_code(raw: &str) -> Result<InvitationCodePayload, AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation(
+            "Paste an invitation code first.".to_string(),
+        ));
+    }
+    if trimmed.len() > MAX_SYNC_CODE_LEN {
+        return Err(AppError::Validation(
+            "Invitation code is too long.".to_string(),
+        ));
+    }
+    let encoded = trimmed
+        .strip_prefix(INVITATION_CODE_PREFIX)
+        .ok_or_else(|| {
+            AppError::Validation(format!(
+                "Invalid invitation code. It must start with {INVITATION_CODE_PREFIX}"
+            ))
+        })?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(encoded.trim())
+        .map_err(|_| AppError::Validation("Invitation code is not valid base64.".to_string()))?;
+    let mut payload: InvitationCodePayload = serde_json::from_slice(&bytes)
+        .map_err(|_| AppError::Validation("Invitation code payload is invalid.".to_string()))?;
+    if payload.version != 1 {
+        return Err(AppError::Validation(
+            "Unsupported invitation code version.".to_string(),
+        ));
+    }
+    payload.group_id = validate_non_empty("Group ID", &payload.group_id, 128)?;
+    payload.group_name = validate_non_empty("Group name", &payload.group_name, 120)?;
+    if payload.key_version == 0 || payload.key_version > 1_000_000 {
+        return Err(AppError::Validation(
+            "Invitation key version is invalid.".to_string(),
+        ));
+    }
+    let secret = payload.group_secret.trim();
+    if secret.len() < 16
+        || secret.len() > 512
+        || secret.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(AppError::Validation(
+            "Invitation group secret is invalid.".to_string(),
+        ));
+    }
+    payload.group_secret = secret.to_string();
+    let expected = key_fingerprint(&payload.group_secret, &payload.group_id)?;
+    if expected != payload.key_fingerprint {
+        return Err(AppError::Validation(
+            "Invitation code failed fingerprint validation. Ask the Owner for a fresh code."
+                .to_string(),
+        ));
+    }
+    if payload.endpoints.len() > 8 {
+        return Err(AppError::Validation(
+            "Invitation code contains too many Owner endpoints.".to_string(),
+        ));
+    }
+    let mut endpoints = Vec::new();
+    for endpoint in &payload.endpoints {
+        let endpoint = validate_endpoint(endpoint)?;
+        if !endpoints.contains(&endpoint) {
+            endpoints.push(endpoint);
+        }
+    }
+    payload.endpoints = endpoints;
+    Ok(payload)
+}
+
+fn get_member_by_id(connection: &Connection, member_id: &str) -> Result<SyncMember, AppError> {
+    connection
+        .query_row(
+            "SELECT id, group_id, display_name, device_id, device_name, role,
+                    permissions_json, status, hosting_enabled, last_seen, created_at
+             FROM sync_members WHERE id = ?1",
+            params![member_id],
+            map_member_row,
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Sync member not found.".to_string()))
+}
+
+/// Builds the signed one-code join request for the local pending member.
+pub fn build_join_request_code(
+    connection: &Connection,
+    credentials: &dyn CredentialStore,
+    group_id: &str,
+) -> Result<String, AppError> {
+    let group = get_group(connection, group_id)?;
+    let (member, _) = get_local_member(connection, group_id)?;
+    let secret = get_group_secret(credentials, group_id, group.key_version)?;
+    let created_at: String =
+        connection.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |row| {
+            row.get(0)
+        })?;
+    let claims = JoinRequestClaims {
+        version: 1,
+        group_id: group.id,
+        group_name: group.name,
+        member_id: member.id,
+        device_id: member.device_id,
+        display_name: member.display_name,
+        device_name: member.device_name,
+        role: member.role,
+        created_at,
+    };
+    let claims_json = serde_json::to_vec(&claims)
+        .map_err(|e| AppError::Validation(format!("Unable to encode join request: {e}")))?;
+    let signature = sign_with_purpose(
+        &secret,
+        &claims.group_id,
+        JOIN_REQUEST_SIGNING_PURPOSE,
+        &claims_json,
+    )?;
+    let envelope = JoinRequestEnvelope { claims, signature };
+    let json = serde_json::to_vec(&envelope)
+        .map_err(|e| AppError::Validation(format!("Unable to encode join request: {e}")))?;
+    Ok(format!(
+        "{JOIN_REQUEST_CODE_PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(json)
+    ))
+}
+
+fn parse_join_request_code(raw: &str) -> Result<(JoinRequestClaims, Vec<u8>, String), AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation(
+            "Paste a join request code first.".to_string(),
+        ));
+    }
+    if trimmed.len() > MAX_SYNC_CODE_LEN {
+        return Err(AppError::Validation(
+            "Join request code is too long.".to_string(),
+        ));
+    }
+    let encoded = trimmed
+        .strip_prefix(JOIN_REQUEST_CODE_PREFIX)
+        .ok_or_else(|| {
+            AppError::Validation(format!(
+                "Invalid join request code. It must start with {JOIN_REQUEST_CODE_PREFIX}"
+            ))
+        })?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(encoded.trim())
+        .map_err(|_| AppError::Validation("Join request code is not valid base64.".to_string()))?;
+    let envelope: JoinRequestEnvelope = serde_json::from_slice(&bytes)
+        .map_err(|_| AppError::Validation("Join request code payload is invalid.".to_string()))?;
+    if envelope.claims.version != 1 {
+        return Err(AppError::Validation(
+            "Unsupported join request code version.".to_string(),
+        ));
+    }
+    let claims_json = serde_json::to_vec(&envelope.claims)
+        .map_err(|e| AppError::Validation(format!("Unable to verify join request: {e}")))?;
+    Ok((envelope.claims, claims_json, envelope.signature))
+}
+
+/// Accepts a signed join request on the Owner device and creates a pending
+/// member row that can be approved or revoked from the Members tab.
+pub fn accept_join_request_code(
+    connection: &Connection,
+    credentials: &dyn CredentialStore,
+    raw: &str,
+) -> Result<SyncMember, AppError> {
+    let (mut claims, claims_json, signature) = parse_join_request_code(raw)?;
+    claims.group_id = validate_non_empty("Group ID", &claims.group_id, 128)?;
+    claims.group_name = validate_non_empty("Group name", &claims.group_name, 120)?;
+    claims.member_id = validate_non_empty("Member ID", &claims.member_id, 128)?;
+    claims.device_id = validate_non_empty("Device ID", &claims.device_id, 128)?;
+    claims.display_name = validate_non_empty("Member name", &claims.display_name, 120)?;
+    claims.device_name = validate_non_empty("Device name", &claims.device_name, 120)?;
+    claims.created_at = validate_non_empty("Request timestamp", &claims.created_at, 64)?;
+    let role = match claims.role.as_str() {
+        "admin" => "admin",
+        "editor" => "editor",
+        "temp_host" => "temp_host",
+        "viewer" => "viewer",
+        _ => {
+            return Err(AppError::Validation(
+                "Join request contains an invalid role.".to_string(),
+            ))
+        }
+    };
+
+    let group: Option<(String, u32)> = connection
+        .query_row(
+            "SELECT name, key_version FROM sync_groups WHERE id = ?1",
+            params![claims.group_id],
+            |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as u32)),
+        )
+        .optional()?;
+    let Some((_local_name, key_version)) = group else {
+        return Err(AppError::NotFound(
+            "This join request is for a group that is not managed on this device.".to_string(),
+        ));
+    };
+    let secret = get_group_secret(credentials, &claims.group_id, key_version)?;
+    let verified = verify_with_purpose(
+        &secret,
+        &claims.group_id,
+        JOIN_REQUEST_SIGNING_PURPOSE,
+        &claims_json,
+        &signature,
+    )?;
+    if !verified {
+        return Err(AppError::Validation(
+            "Join request code is invalid or was created with an outdated group key.".to_string(),
+        ));
+    }
+
+    let existing: Option<(String, String)> = connection
+        .query_row(
+            "SELECT id, status FROM sync_members WHERE group_id = ?1 AND device_id = ?2",
+            params![claims.group_id, claims.device_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    if let Some((existing_id, status)) = existing {
+        if matches!(status.as_str(), "revoked" | "removed") {
+            return Err(AppError::Conflict(
+                "This device's membership was revoked and cannot rejoin with that code."
+                    .to_string(),
+            ));
+        }
+        if status == "pending" {
+            connection.execute(
+                "UPDATE sync_members
+                 SET display_name = ?1, device_name = ?2, role = ?3,
+                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                 WHERE id = ?4",
+                params![claims.display_name, claims.device_name, role, existing_id],
+            )?;
+        }
+        return get_member_by_id(connection, &existing_id);
+    }
+
+    let collision: Option<String> = connection
+        .query_row(
+            "SELECT group_id FROM sync_members WHERE id = ?1",
+            params![claims.member_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if collision.is_some() {
+        return Err(AppError::Conflict(
+            "Join request member ID is already in use.".to_string(),
+        ));
+    }
+
+    connection.execute(
+        "INSERT INTO sync_members (
+            id, group_id, display_name, device_id, device_name, role,
+            permissions_json, status, hosting_enabled, created_at, updated_at
+        ) VALUES (
+            ?1, ?2, ?3, ?4, ?5, ?6,
+            '[]', 'pending', 0,
+            strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+            strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        )",
+        params![
+            claims.member_id,
+            claims.group_id,
+            claims.display_name,
+            claims.device_id,
+            claims.device_name,
+            role
+        ],
+    )?;
+    record_audit(
+        connection,
+        &claims.group_id,
+        &claims.member_id,
+        &claims.device_id,
+        "member.join_request_received",
+        std::slice::from_ref(&claims.member_id),
+        None,
+        "ok",
+        None,
+    )?;
+    get_member_by_id(connection, &claims.member_id)
+}
+
+/// Attempts to deliver a signed join request directly to one or more Owner
+/// endpoints. Falls back safely to the manual join request code on failure.
+pub async fn deliver_join_request(endpoints: &[String], join_request_code: &str) -> (bool, String) {
+    if endpoints.is_empty() {
+        return (
+            false,
+            "No reachable Owner PC address was included. Share the Join Request Code below with the Owner and paste it under Members → Add Join Request Code.".to_string(),
+        );
+    }
+    let mut last_error = String::new();
+    for endpoint in endpoints {
+        let Ok((host, port)) = parse_endpoint(endpoint) else {
+            continue;
+        };
+        let response = tokio::time::timeout(
+            Duration::from_secs(4),
+            submit_join_request(&host, port, join_request_code),
+        )
+        .await;
+        match response {
+            Ok(Ok(PeerResponse::JoinRequestAccepted { status, .. })) => {
+                return (
+                    true,
+                    format!(
+                        "Join request delivered to the Owner PC at {endpoint} ({status}). Ask the Owner to click Refresh if it is not shown yet."
+                    ),
+                );
+            }
+            Ok(Ok(PeerResponse::Error { message })) => {
+                last_error = format!("{endpoint}: {message}");
+            }
+            Ok(Ok(_)) => {
+                last_error = format!("{endpoint}: unexpected response from peer.");
+            }
+            Ok(Err(error)) => {
+                last_error = format!("{endpoint}: {error}");
+            }
+            Err(_) => {
+                last_error = format!("{endpoint}: connection timed out.");
+            }
+        }
+    }
+    (
+        false,
+        format!(
+            "Could not reach the Owner PC automatically ({last_error}). Share the Join Request Code below with the Owner and paste it under Members → Add Join Request Code."
+        ),
+    )
+}
+
+fn local_receiver_addresses() -> Vec<String> {
+    let mut addresses = Vec::new();
+    if let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        for target in ["8.8.8.8:80", "10.255.255.255:1"] {
+            if socket.connect(target).is_ok() {
+                if let Ok(local) = socket.local_addr() {
+                    if !local.ip().is_unspecified() && !local.ip().is_loopback() {
+                        let ip = local.ip().to_string();
+                        if !addresses.contains(&ip) {
+                            addresses.push(ip);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if addresses.is_empty() {
+        addresses.push("127.0.0.1".to_string());
+    }
+    addresses
+}
+
+struct LocalSyncPeerHandler {
+    db: Arc<Database>,
+    credentials: Arc<dyn CredentialStore>,
+}
+
+impl PeerRequestHandler for LocalSyncPeerHandler {
+    fn handle(&self, request: PeerRequest) -> PeerResponse {
+        self.db
+            .with_conn(|conn| {
+                Ok(handle_peer_request(
+                    conn,
+                    self.credentials.as_ref(),
+                    request,
+                ))
+            })
+            .unwrap_or_else(|e| PeerResponse::Error {
+                message: e.to_string(),
+            })
+    }
+}
+
+/// Starts the background join-request receiver on the first available port in
+/// 47120..=47139. It accepts only securely signed join requests.
+pub fn start_sync_receiver(
+    db: Arc<Database>,
+    credentials: Arc<dyn CredentialStore>,
+) -> SyncReceiverInfo {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            let _ = tx.send(SyncReceiverInfo {
+                listening: false,
+                port: None,
+                addresses: Vec::new(),
+                endpoints: Vec::new(),
+                message: "Unable to start the join request receiver runtime.".to_string(),
+            });
+            return;
+        };
+        runtime.block_on(async move {
+            let handler = Arc::new(LocalSyncPeerHandler { db, credentials });
+            let mut last_error = String::new();
+            for port in 47120u16..=47139u16 {
+                match start_peer_server("0.0.0.0", port, handler.clone()).await {
+                    Ok(server) => {
+                        let addresses = local_receiver_addresses();
+                        let endpoints = addresses
+                            .iter()
+                            .map(|address| format!("{address}:{port}"))
+                            .collect();
+                        let info = SyncReceiverInfo {
+                            listening: true,
+                            port: Some(port),
+                            addresses,
+                            endpoints,
+                            message: format!("Listening for signed join requests on port {port}."),
+                        };
+                        let _ = tx.send(info);
+                        let _server = server;
+                        futures_util::future::pending::<()>().await;
+                        return;
+                    }
+                    Err(error) => last_error = error.to_string(),
+                }
+            }
+            let _ = tx.send(SyncReceiverInfo {
+                listening: false,
+                port: None,
+                addresses: Vec::new(),
+                endpoints: Vec::new(),
+                message: format!("Could not start the join request receiver: {last_error}"),
+            });
+        });
+    });
+    rx.recv_timeout(Duration::from_secs(5))
+        .unwrap_or(SyncReceiverInfo {
+            listening: false,
+            port: None,
+            addresses: Vec::new(),
+            endpoints: Vec::new(),
+            message: "Timed out while starting the join request receiver.".to_string(),
+        })
 }
 
 fn load_shared_folders(
@@ -1707,6 +2343,19 @@ pub fn handle_peer_request(
     credentials: &dyn CredentialStore,
     request: PeerRequest,
 ) -> PeerResponse {
+    if let PeerRequest::JoinRequest { request_code } = &request {
+        return match accept_join_request_code(connection, credentials, request_code) {
+            Ok(member) => PeerResponse::JoinRequestAccepted {
+                group_id: member.group_id,
+                member_id: member.id,
+                status: member.status,
+            },
+            Err(error) => PeerResponse::Error {
+                message: error.to_string(),
+            },
+        };
+    }
+
     let (group_id, device_id, auth_token) = match &request {
         PeerRequest::Status {
             group_id,
@@ -1724,6 +2373,7 @@ pub fn handle_peer_request(
             device_id,
             auth_token,
         } => (group_id.as_str(), device_id.as_str(), auth_token.as_str()),
+        PeerRequest::JoinRequest { .. } => unreachable!("handled above"),
     };
 
     let Ok(group) = get_group(connection, group_id) else {
@@ -1819,5 +2469,6 @@ pub fn handle_peer_request(
                 },
             }
         }
+        PeerRequest::JoinRequest { .. } => unreachable!("handled above"),
     }
 }

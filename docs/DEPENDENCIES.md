@@ -36,8 +36,8 @@ and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | `keyring-core` | Cross-store credential enumeration for positively owned Kordexa cleanup | MIT OR Apache-2.0 |
 | `thiserror` | Typed application error definitions | MIT OR Apache-2.0 |
 | `uuid` (`v4`) | Session/folder IDs and credential references | Apache-2.0 OR MIT |
-| `tokio` | Async runtime, TCP sockets and timers for Telnet | MIT |
-| `futures-util` | Select/stream combinators used by Telnet tasks | MIT OR Apache-2.0 |
+| `tokio` | Async runtime, TCP sockets and timers for Telnet and Sync join-request transport | MIT |
+| `futures-util` | Select/stream combinators used by Telnet and Sync transport tasks | MIT OR Apache-2.0 |
 | `base64` | Encoding terminal output events over IPC | MIT OR Apache-2.0 |
 | `getrandom`, `hex`, `hkdf`, `hmac`, `sha2` | Sync/credential cryptography primitives | MIT OR Apache-2.0 |
 | `tempfile` (dev only) | Temporary database files in Rust tests | MIT OR Apache-2.0 |

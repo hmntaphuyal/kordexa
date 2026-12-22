@@ -113,6 +113,39 @@ pub fn verify_payload(
     Ok(mac.verify_slice(&expected).is_ok())
 }
 
+/// Signs an arbitrary payload with a domain-separated purpose such as a join request.
+pub fn sign_with_purpose(
+    master_secret: &str,
+    group_id: &str,
+    purpose: &str,
+    payload: &[u8],
+) -> Result<String, AppError> {
+    let key = derive_key(master_secret, group_id, purpose)?;
+    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(&key)
+        .map_err(|_| AppError::Credential("Unable to initialize signing key.".to_string()))?;
+    mac.update(payload);
+    Ok(hex::encode(mac.finalize().into_bytes()))
+}
+
+/// Constant-time verification for a domain-separated payload signature.
+pub fn verify_with_purpose(
+    master_secret: &str,
+    group_id: &str,
+    purpose: &str,
+    payload: &[u8],
+    expected_signature_hex: &str,
+) -> Result<bool, AppError> {
+    let expected = match hex::decode(expected_signature_hex) {
+        Ok(bytes) => bytes,
+        Err(_) => return Ok(false),
+    };
+    let key = derive_key(master_secret, group_id, purpose)?;
+    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(&key)
+        .map_err(|_| AppError::Credential("Unable to initialize verification key.".to_string()))?;
+    mac.update(payload);
+    Ok(mac.verify_slice(&expected).is_ok())
+}
+
 /// Computes a per-device authentication token bound to `(group_id, member_id, device_id)`.
 #[allow(dead_code)]
 pub fn derive_device_token(

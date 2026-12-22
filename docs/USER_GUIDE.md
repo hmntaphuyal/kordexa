@@ -194,7 +194,22 @@ Click the **Sync icon** in the top header to:
 - Copy the Group Name, Group ID, Group Secret or Key Fingerprint with the per-field **Copy**
   buttons. **Show Invitation / Copy Secret** retrieves the keyring-backed invitation again after
   the initial dialog is dismissed.
-- Manage members, roles, temporary hosting, pause/resume, and key rotation.
+- Share the **One-Code Invitation** (`KDX-SYNC-1.…`) and have the invited device paste it under
+  **Connect with Invitation Code** with their name and device name. The code carries the Group ID,
+  name, secret, key version, fingerprint and any reachable Owner PC addresses, so nobody has to
+  enter those fields separately. It contains the group secret and must be shared securely.
+- Invited devices can still use the manual fields (Group ID, Group name, Group secret, name and
+  device name). Both join methods create a pending join request and attempt to deliver it
+  automatically to the Owner PC's join-request receiver (TCP port 47120–47139).
+- If automatic delivery is blocked (for example by a firewall or a different network), the invited
+  device sees a **Backup Join Request Code** (`KDX-JOIN-1.…`). Send that code to the Owner, who
+  pastes it under **Members → Add Join Request Code** to make the pending device appear for
+  approval.
+- Use the **Refresh** button (or **Refresh pending** in Members) to reload groups, members,
+  pending invitations, versions, peers, audit events and receiver status. The Members and Overview
+  tabs also poll periodically so an arriving join request appears without restarting Kordexa.
+- Manage members, roles, temporary hosting, pause/resume, and key rotation. Pending devices appear
+  in the Members tab with **Approve** / **Reject** actions.
 - Explicitly **Publish / Sync Now** to create immutable signed versions.
 - Export full/incremental portable JSON packages or validate/preview/apply offline imports.
 - Restore older versions as new official versions without erasing history.

@@ -9,7 +9,10 @@ import {
   syncDeleteGroup,
   syncExportPackage,
   syncGroupInvitation,
+  syncImportJoinRequestCode,
+  syncInvitationCode,
   syncJoinGroup,
+  syncJoinGroupByCode,
   syncListAudit,
   syncListGroups,
   syncListMembers,
@@ -17,6 +20,7 @@ import {
   syncListVersions,
   syncPreviewImport,
   syncPublishVersion,
+  syncReceiverInfo,
   syncRestoreVersion,
   syncRotateKey,
   syncSetHosting,
@@ -30,6 +34,7 @@ import type {
   SyncGroup,
   SyncMember,
   SyncPeerRecord,
+  SyncReceiverInfo,
   SyncVersionSummary,
 } from '../../types/sync';
 import { CopyIcon, InfoIcon, KeyIcon, RefreshIcon, TrashIcon, WarningIcon } from '../common/icons';
@@ -77,6 +82,11 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [invitation, setInvitation] = useState<GroupInvitation | null>(null);
+  const [invitationCode, setInvitationCode] = useState<string | null>(null);
+  const [receiverInfo, setReceiverInfo] = useState<SyncReceiverInfo | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [joinRequestCode, setJoinRequestCode] = useState<string | null>(null);
+  const [joinDeliveryMessage, setJoinDeliveryMessage] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -85,12 +95,20 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [ownerName, setOwnerName] = useState('');
   const [deviceName, setDeviceName] = useState('');
 
-  // Join group form
+  // Join group form (manual fields retained for compatibility)
   const [joinGroupId, setJoinGroupId] = useState('');
   const [joinGroupName, setJoinGroupName] = useState('');
   const [joinSecret, setJoinSecret] = useState('');
   const [joinName, setJoinName] = useState('');
   const [joinDevice, setJoinDevice] = useState('');
+
+  // One-code join form
+  const [joinCode, setJoinCode] = useState('');
+  const [joinCodeName, setJoinCodeName] = useState('');
+  const [joinCodeDevice, setJoinCodeDevice] = useState('');
+
+  // Owner-side join request import
+  const [importJoinCode, setImportJoinCode] = useState('');
 
   // Publish / Transfer / Peer forms
   const [publishSummary, setPublishSummary] = useState('');
@@ -144,6 +162,16 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
         }
         return list[0]?.id ?? null;
       });
+      return list;
+    } catch (err) {
+      setError(getErrorMessage(err));
+      return [];
+    }
+  }, []);
+
+  const loadReceiverInfo = useCallback(async () => {
+    try {
+      setReceiverInfo(await syncReceiverInfo());
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -168,13 +196,55 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
 
   useEffect(() => {
     void loadGroups();
-  }, [loadGroups]);
+    void loadReceiverInfo();
+  }, [loadGroups, loadReceiverInfo]);
 
   useEffect(() => {
     if (activeGroupId) {
       void loadGroupDetails(activeGroupId);
     }
   }, [activeGroupId, loadGroupDetails]);
+
+  // Poll while viewing members/overview so pending invitations delivered by
+  // another device appear without the Owner needing to relaunch the app.
+  useEffect(() => {
+    if (!activeGroupId || (tab !== 'members' && tab !== 'overview')) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void loadGroupDetails(activeGroupId);
+      void loadGroups();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeGroupId, tab, loadGroupDetails, loadGroups]);
+
+  const handleRefresh = async () => {
+    setError(null);
+    setRefreshing(true);
+    try {
+      const list = await loadGroups();
+      const targetId =
+        activeGroupId && list.some((group) => group.id === activeGroupId)
+          ? activeGroupId
+          : list[0]?.id ?? null;
+      if (targetId) {
+        await loadGroupDetails(targetId);
+      }
+      await loadReceiverInfo();
+      setNotice('Refreshed groups, members, pending requests, versions, peers, and receiver status.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const showInvitationForGroup = useCallback(async (groupId: string) => {
+    const [inv, code] = await Promise.all([
+      syncGroupInvitation(groupId),
+      syncInvitationCode(groupId),
+    ]);
+    setInvitation(inv);
+    setInvitationCode(code);
+  }, []);
 
   const handleCreateGroup = async (e: FormEvent) => {
     e.preventDefault();
@@ -194,6 +264,12 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
       setNotice(`Created Sync Group “${res.group.name}”. Save the invitation securely.`);
       await loadGroups();
       await loadGroupDetails(res.group.id);
+      try {
+        setInvitationCode(await syncInvitationCode(res.group.id));
+      } catch {
+        setInvitationCode(null);
+      }
+      await loadReceiverInfo();
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -204,7 +280,7 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
     setError(null);
     setNotice(null);
     try {
-      const g = await syncJoinGroup({
+      const result = await syncJoinGroup({
         groupId: joinGroupId.trim(),
         groupName: joinGroupName.trim(),
         groupSecret: joinSecret.trim(),
@@ -216,10 +292,63 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
       setJoinSecret('');
       setJoinName('');
       setJoinDevice('');
-      setActiveGroupId(g.id);
-      setNotice(`Joined “${g.name}” (pending approval).`);
+      setActiveGroupId(result.group.id);
+      setJoinRequestCode(result.joinRequestCode);
+      setJoinDeliveryMessage(result.deliveryMessage);
+      setNotice(
+        result.delivered
+          ? `Joined “${result.group.name}” (pending approval). Join request delivered to the Owner PC.`
+          : `Joined “${result.group.name}” (pending approval). ${result.deliveryMessage}`,
+      );
       await loadGroups();
-      await loadGroupDetails(g.id);
+      await loadGroupDetails(result.group.id);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleJoinByCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await syncJoinGroupByCode({
+        code: joinCode.trim(),
+        displayName: joinCodeName.trim(),
+        deviceName: joinCodeDevice.trim(),
+      });
+      setJoinCode('');
+      setJoinCodeName('');
+      setJoinCodeDevice('');
+      setActiveGroupId(result.group.id);
+      setJoinRequestCode(result.joinRequestCode);
+      setJoinDeliveryMessage(result.deliveryMessage);
+      setNotice(
+        result.delivered
+          ? `Joined “${result.group.name}” (pending approval). Join request delivered to the Owner PC.`
+          : `Joined “${result.group.name}” (pending approval). ${result.deliveryMessage}`,
+      );
+      await loadGroups();
+      await loadGroupDetails(result.group.id);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleImportJoinRequestCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      const member = await syncImportJoinRequestCode(importJoinCode.trim());
+      setImportJoinCode('');
+      setTab('members');
+      setActiveGroupId(member.groupId);
+      setNotice(
+        `Received join request from “${member.displayName}” (${member.deviceName}) — status: ${member.status}. Approve it below when ready.`,
+      );
+      await loadGroups();
+      await loadGroupDetails(member.groupId);
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -330,6 +459,70 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
           </p>
         ) : null}
 
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: 11.5, opacity: 0.78 }}>
+            {receiverInfo?.listening
+              ? `Join request receiver active: ${receiverInfo.endpoints.join(', ')}`
+              : receiverInfo?.message ?? 'Checking join request receiver status…'}
+          </span>
+          <button
+            type="button"
+            className="button button--ghost button--sm"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing}
+            aria-label="Refresh sync groups and pending invitations"
+            title="Refresh groups, members, pending invitations, versions, peers, and receiver status"
+          >
+            <RefreshIcon size={15} /> {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+
+        {joinRequestCode ? (
+          <div
+            style={{
+              padding: 10,
+              borderRadius: 4,
+              border: '1px solid var(--color-border-strong)',
+              background: 'var(--color-bg-surface)',
+              fontSize: 12,
+            }}
+          >
+            <strong>Join Request Status:</strong>{' '}
+            {joinDeliveryMessage ?? 'Join request created (pending approval).'}
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+              <span style={{ wordBreak: 'break-all' }}>
+                Backup Join Request Code (share with the Owner if automatic delivery could not reach their PC):{' '}
+                <code>{joinRequestCode}</code>
+              </span>
+              <CopyValueButton
+                label="Join Request Code"
+                value={joinRequestCode}
+                copied={copiedField === 'Join Request Code'}
+                onCopy={(label, value) => void copyValue(label, value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="button button--ghost button--sm"
+              style={{ marginTop: 6 }}
+              onClick={() => {
+                setJoinRequestCode(null);
+                setJoinDeliveryMessage(null);
+              }}
+            >
+              Dismiss join request code
+            </button>
+          </div>
+        ) : null}
+
         {invitation ? (
           <div
             style={{
@@ -341,6 +534,34 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
             }}
           >
             <strong>Shareable Invitation (share securely out-of-band):</strong>
+            {invitationCode ? (
+              <div
+                style={{
+                  marginTop: 6,
+                  padding: 8,
+                  borderRadius: 4,
+                  border: '1px solid var(--color-border-subtle)',
+                }}
+              >
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong>One-Code Invitation:</strong>
+                  <CopyValueButton
+                    label="One-Code Invitation"
+                    value={invitationCode}
+                    copied={copiedField === 'One-Code Invitation'}
+                    onCopy={(label, value) => void copyValue(label, value)}
+                  />
+                </div>
+                <code style={{ display: 'block', wordBreak: 'break-all', fontSize: 11 }}>
+                  {invitationCode}
+                </code>
+                <div style={{ fontSize: 11, opacity: 0.78, marginTop: 4 }}>
+                  Paste this single code under “Connect with Invitation Code” to fill Group ID, name,
+                  secret, key version, fingerprint, and Owner address automatically. It contains the
+                  group secret, so share it only through a secure channel.
+                </div>
+              </div>
+            ) : null}
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
               <span>Group Name: <code>{invitation.groupName}</code></span>
               <CopyValueButton
@@ -381,7 +602,10 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
               type="button"
               className="button button--ghost button--sm"
               style={{ marginTop: 6 }}
-              onClick={() => setInvitation(null)}
+              onClick={() => {
+                setInvitation(null);
+                setInvitationCode(null);
+              }}
             >
               Dismiss secret
             </button>
@@ -389,51 +613,86 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
         ) : null}
 
         {groups.length === 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <form className="form-grid" onSubmit={(e) => void handleCreateGroup(e)}>
-              <h3 style={{ margin: 0, fontSize: 13 }}>Create Sync Group (Owner)</h3>
-              <input
-                className="text-input"
-                placeholder="Organization / Group name"
-                value={newGroupName}
-                onChange={(e) => setNewGroupName(e.target.value)}
-                required
-              />
-              <input
-                className="text-input"
-                placeholder="Your name (Owner)"
-                value={ownerName}
-                onChange={(e) => setOwnerName(e.target.value)}
-                required
-              />
-              <input
-                className="text-input"
-                placeholder="Device name (e.g. NOC-Desktop-1)"
-                value={deviceName}
-                onChange={(e) => setDeviceName(e.target.value)}
-                required
-              />
-              <button type="submit" className="button button--primary button--sm">
-                Create group
-              </button>
-            </form>
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <form className="form-grid" onSubmit={(e) => void handleCreateGroup(e)}>
+                <h3 style={{ margin: 0, fontSize: 13 }}>Create Sync Group (Owner)</h3>
+                <input
+                  className="text-input"
+                  placeholder="Organization / Group name"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  required
+                />
+                <input
+                  className="text-input"
+                  placeholder="Your name (Owner)"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  required
+                />
+                <input
+                  className="text-input"
+                  placeholder="Device name (e.g. NOC-Desktop-1)"
+                  value={deviceName}
+                  onChange={(e) => setDeviceName(e.target.value)}
+                  required
+                />
+                <button type="submit" className="button button--primary button--sm">
+                  Create group
+                </button>
+              </form>
+
+              <form className="form-grid" onSubmit={(e) => void handleJoinByCode(e)}>
+                <h3 style={{ margin: 0, fontSize: 13 }}>Connect with Invitation Code</h3>
+                <textarea
+                  className="text-input"
+                  rows={3}
+                  placeholder="Paste one-code invitation from Owner (KDX-SYNC-1.…)"
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  required
+                />
+                <div className="form-row">
+                  <input
+                    className="text-input"
+                    placeholder="Your name"
+                    value={joinCodeName}
+                    onChange={(e) => setJoinCodeName(e.target.value)}
+                    required
+                  />
+                  <input
+                    className="text-input"
+                    placeholder="Device name"
+                    value={joinCodeDevice}
+                    onChange={(e) => setJoinCodeDevice(e.target.value)}
+                    required
+                  />
+                </div>
+                <button type="submit" className="button button--primary button--sm">
+                  Join with code
+                </button>
+              </form>
+            </div>
 
             <form className="form-grid" onSubmit={(e) => void handleJoinGroup(e)}>
-              <h3 style={{ margin: 0, fontSize: 13 }}>Connect to Existing Group</h3>
-              <input
-                className="text-input"
-                placeholder="Group ID"
-                value={joinGroupId}
-                onChange={(e) => setJoinGroupId(e.target.value)}
-                required
-              />
-              <input
-                className="text-input"
-                placeholder="Group name"
-                value={joinGroupName}
-                onChange={(e) => setJoinGroupName(e.target.value)}
-                required
-              />
+              <h3 style={{ margin: 0, fontSize: 13 }}>Connect to Existing Group (Manual Fields)</h3>
+              <div className="form-row">
+                <input
+                  className="text-input form-field--grow"
+                  placeholder="Group ID"
+                  value={joinGroupId}
+                  onChange={(e) => setJoinGroupId(e.target.value)}
+                  required
+                />
+                <input
+                  className="text-input form-field--grow"
+                  placeholder="Group name"
+                  value={joinGroupName}
+                  onChange={(e) => setJoinGroupName(e.target.value)}
+                  required
+                />
+              </div>
               <input
                 className="text-input"
                 type="password"
@@ -465,6 +724,16 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
           </div>
         ) : activeGroup ? (
           <>
+            {receiverInfo ? (
+              <p className="form-note">
+                <InfoIcon size={15} />
+                <span>
+                  {receiverInfo.listening
+                    ? `Owner PC is listening for signed join requests at ${receiverInfo.endpoints.join(', ')}. Invitation codes include this address. If a firewalled device cannot reach it, ask them to send their Join Request Code and paste it under Members.`
+                    : `${receiverInfo.message} Invited devices can still share their Join Request Code for manual import under Members.`}
+                </span>
+              </p>
+            ) : null}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: 8 }}>
               {(['overview', 'members', 'versions', 'transfer', 'peers', 'audit'] as SyncTab[]).map((t) => (
                 <button
@@ -535,23 +804,32 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                   <button
                     type="button"
                     className="button button--ghost button--sm"
-                    onClick={() =>
-                      void syncGroupInvitation(activeGroup.id)
-                        .then(setInvitation)
-                        .catch((e) => setError(getErrorMessage(e)))
-                    }
+                    onClick={() => {
+                      setError(null);
+                      void showInvitationForGroup(activeGroup.id).catch((e) =>
+                        setError(getErrorMessage(e)),
+                      );
+                    }}
                   >
                     <KeyIcon size={15} /> Show Invitation / Copy Secret
                   </button>
                   <button
                     type="button"
                     className="button button--ghost button--sm"
-                    onClick={() =>
-                      void syncRotateKey(activeGroup.id).then((inv) => {
-                        setInvitation(inv);
-                        void loadGroups();
-                      }).catch((e) => setError(getErrorMessage(e)))
-                    }
+                    onClick={() => {
+                      setError(null);
+                      void syncRotateKey(activeGroup.id)
+                        .then(async (inv) => {
+                          setInvitation(inv);
+                          try {
+                            setInvitationCode(await syncInvitationCode(activeGroup.id));
+                          } catch {
+                            setInvitationCode(null);
+                          }
+                          await loadGroups();
+                        })
+                        .catch((e) => setError(getErrorMessage(e)));
+                    }}
                   >
                     <RefreshIcon size={15} /> Rotate Key
                   </button>
@@ -576,26 +854,84 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
             ) : null}
 
             {tab === 'members' ? (
-              <div className="form-grid" style={{ maxHeight: 300, overflowY: 'auto' }}>
-                {members.map((m) => (
-                  <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 8, border: '1px solid var(--color-border-subtle)', borderRadius: 4, fontSize: 11.5 }}>
-                    <div>
-                      <strong>{m.displayName}</strong> ({m.deviceName}) — {m.role} · <em>{m.status}</em>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {m.status === 'pending' ? (
-                        <button type="button" className="button button--primary button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'active').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
-                          Approve
-                        </button>
-                      ) : null}
-                      {m.role !== 'owner' && m.status === 'active' ? (
-                        <button type="button" className="button button--ghost button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'revoked').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
-                          Revoke
-                        </button>
-                      ) : null}
-                    </div>
+              <div className="form-grid">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: 13 }}>
+                    Members · {members.filter((m) => m.status === 'pending').length} pending invitation(s)
+                  </h3>
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    onClick={() => void handleRefresh()}
+                    disabled={refreshing}
+                    aria-label="Refresh pending invitations"
+                    title="Refresh pending invitations and members"
+                  >
+                    <RefreshIcon size={14} /> {refreshing ? 'Refreshing…' : 'Refresh pending'}
+                  </button>
+                </div>
+                <form
+                  className="form-grid"
+                  style={{
+                    padding: 8,
+                    border: '1px solid var(--color-border-subtle)',
+                    borderRadius: 4,
+                  }}
+                  onSubmit={(e) => void handleImportJoinRequestCode(e)}
+                >
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input
+                      className="text-input form-field--grow"
+                      placeholder="Paste Join Request Code from invited device (KDX-JOIN-1.…)"
+                      value={importJoinCode}
+                      onChange={(e) => setImportJoinCode(e.target.value)}
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="button button--primary button--sm"
+                      disabled={!importJoinCode.trim()}
+                    >
+                      Add Join Request Code
+                    </button>
                   </div>
-                ))}
+                  <div style={{ fontSize: 11, opacity: 0.78 }}>
+                    Use this if automatic LAN delivery was blocked or the invited device showed a Join
+                    Request Code. The pending device will appear below for approval.
+                  </div>
+                </form>
+                <div style={{ maxHeight: 300, overflowY: 'auto', display: 'grid', gap: 6 }}>
+                  {members.length === 0 ? (
+                    <div style={{ fontSize: 11.5, opacity: 0.78, padding: 8 }}>
+                      No members or pending invitations yet. Click Refresh after an invited device
+                      sends its request.
+                    </div>
+                  ) : null}
+                  {members.map((m) => (
+                    <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 8, border: '1px solid var(--color-border-subtle)', borderRadius: 4, fontSize: 11.5 }}>
+                      <div>
+                        <strong>{m.displayName}</strong> ({m.deviceName}) — {m.role} · <em>{m.status}</em>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {m.status === 'pending' ? (
+                          <button type="button" className="button button--primary button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'active').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
+                            Approve
+                          </button>
+                        ) : null}
+                        {m.status === 'pending' ? (
+                          <button type="button" className="button button--ghost button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'revoked').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
+                            Reject
+                          </button>
+                        ) : null}
+                        {m.role !== 'owner' && m.status === 'active' ? (
+                          <button type="button" className="button button--ghost button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'revoked').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
+                            Revoke
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : null}
 

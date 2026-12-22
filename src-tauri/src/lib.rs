@@ -32,10 +32,12 @@ use commands::{
     settings::{get_app_settings, update_app_settings},
     sync::{
         sync_add_peer, sync_apply_import, sync_create_group, sync_delete_group,
-        sync_export_package, sync_group_invitation, sync_join_group, sync_list_audit,
+        sync_export_package, sync_group_invitation, sync_import_join_request_code,
+        sync_invitation_code, sync_join_group, sync_join_group_by_code, sync_list_audit,
         sync_list_groups, sync_list_members, sync_list_peers, sync_list_versions,
-        sync_preview_import, sync_publish_version, sync_restore_version, sync_rotate_key,
-        sync_set_hosting, sync_set_paused, sync_transfer_ownership, sync_update_member,
+        sync_preview_import, sync_publish_version, sync_receiver_info, sync_restore_version,
+        sync_rotate_key, sync_set_hosting, sync_set_paused, sync_transfer_ownership,
+        sync_update_member,
     },
     tacacs::{
         autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button, import_tacacs,
@@ -62,12 +64,13 @@ pub fn run() {
                 use tauri::Emitter;
                 let _ = app_handle.emit("telnet:event", event);
             });
-            app.manage(AppState::new(
-                database,
-                credentials,
-                TelnetManager::new(),
-                telnet_sink,
-            ));
+            let state = AppState::new(database, credentials, TelnetManager::new(), telnet_sink);
+            let sync_receiver =
+                sync::start_sync_receiver(state.service.database(), state.service.credentials());
+            if let Ok(mut receiver) = state.sync_receiver.lock() {
+                *receiver = sync_receiver;
+            }
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -110,6 +113,10 @@ pub fn run() {
             sync_list_groups,
             sync_create_group,
             sync_join_group,
+            sync_join_group_by_code,
+            sync_import_join_request_code,
+            sync_invitation_code,
+            sync_receiver_info,
             sync_list_members,
             sync_update_member,
             sync_transfer_ownership,

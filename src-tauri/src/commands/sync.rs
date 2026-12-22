@@ -4,12 +4,14 @@ use crate::error::AppError;
 use crate::state::AppState;
 use crate::sync::package::{ImportDiffPreview, SignedSyncPackage};
 use crate::sync::{
-    add_peer, apply_verified_package, approve_or_revoke_member, create_group, delete_group,
-    export_package_json, group_invitation, join_group_request, list_audit_events, list_groups,
-    list_members, list_peers, list_versions, preview_package_import, publish_version,
-    restore_version_as_new, rotate_group_key, set_group_hosting, set_group_paused,
-    transfer_ownership, CreateGroupInput, CreateGroupResult, GroupInvitation, JoinGroupInput,
-    SyncAuditEvent, SyncGroup, SyncMember, SyncPeerRecord, SyncVersionSummary,
+    accept_join_request_code, add_peer, apply_verified_package, approve_or_revoke_member,
+    build_join_request_code, create_group, delete_group, deliver_join_request,
+    encode_invitation_code, export_package_json, group_invitation, join_group_request,
+    list_audit_events, list_groups, list_members, list_peers, list_versions, normalize_endpoints,
+    parse_invitation_code, preview_package_import, publish_version, restore_version_as_new,
+    rotate_group_key, set_group_hosting, set_group_paused, transfer_ownership, CreateGroupInput,
+    CreateGroupResult, GroupInvitation, JoinByCodeInput, JoinGroupInput, JoinGroupResult,
+    SyncAuditEvent, SyncGroup, SyncMember, SyncPeerRecord, SyncReceiverInfo, SyncVersionSummary,
 };
 
 #[tauri::command]
@@ -30,13 +32,91 @@ pub fn sync_create_group(
 }
 
 #[tauri::command]
-pub fn sync_join_group(
+pub async fn sync_join_group(
     state: State<'_, AppState>,
     input: JoinGroupInput,
-) -> Result<SyncGroup, AppError> {
+) -> Result<JoinGroupResult, AppError> {
+    let endpoints = normalize_endpoints(input.owner_address.as_deref())?;
+    let (group, join_request_code) = state.service.with_db_and_credentials(|conn, creds| {
+        let group = join_group_request(conn, creds, &input)?;
+        let code = build_join_request_code(conn, creds, &group.id)?;
+        Ok((group, code))
+    })?;
+    let (delivered, delivery_message) = deliver_join_request(&endpoints, &join_request_code).await;
+    Ok(JoinGroupResult {
+        group,
+        delivered,
+        delivery_message,
+        join_request_code,
+    })
+}
+
+#[tauri::command]
+pub async fn sync_join_group_by_code(
+    state: State<'_, AppState>,
+    input: JoinByCodeInput,
+) -> Result<JoinGroupResult, AppError> {
+    let parsed = parse_invitation_code(&input.code)?;
+    let endpoints = parsed.endpoints.clone();
+    let join_input = JoinGroupInput {
+        group_id: parsed.group_id,
+        group_name: parsed.group_name,
+        group_secret: parsed.group_secret,
+        display_name: input.display_name,
+        device_name: input.device_name,
+        role: input.role,
+        key_version: Some(parsed.key_version),
+        owner_address: None,
+    };
+    let (group, join_request_code) = state.service.with_db_and_credentials(|conn, creds| {
+        let group = join_group_request(conn, creds, &join_input)?;
+        let code = build_join_request_code(conn, creds, &group.id)?;
+        Ok((group, code))
+    })?;
+    let (delivered, delivery_message) = deliver_join_request(&endpoints, &join_request_code).await;
+    Ok(JoinGroupResult {
+        group,
+        delivered,
+        delivery_message,
+        join_request_code,
+    })
+}
+
+#[tauri::command]
+pub fn sync_import_join_request_code(
+    state: State<'_, AppState>,
+    code: String,
+) -> Result<SyncMember, AppError> {
     state
         .service
-        .with_db_and_credentials(|conn, creds| join_group_request(conn, creds, &input))
+        .with_db_and_credentials(|conn, creds| accept_join_request_code(conn, creds, &code))
+}
+
+#[tauri::command]
+pub fn sync_invitation_code(
+    state: State<'_, AppState>,
+    group_id: String,
+) -> Result<String, AppError> {
+    let invitation = state
+        .service
+        .with_db_and_credentials(|conn, creds| group_invitation(conn, creds, &group_id))?;
+    let endpoints = state
+        .sync_receiver
+        .lock()
+        .map(|receiver| receiver.endpoints.clone())
+        .unwrap_or_default();
+    encode_invitation_code(&invitation, &endpoints)
+}
+
+#[tauri::command]
+pub fn sync_receiver_info(state: State<'_, AppState>) -> Result<SyncReceiverInfo, AppError> {
+    state
+        .sync_receiver
+        .lock()
+        .map(|receiver| receiver.clone())
+        .map_err(|_| {
+            AppError::Database("The sync receiver status lock is unavailable.".to_string())
+        })
 }
 
 #[tauri::command]

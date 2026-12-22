@@ -48,6 +48,10 @@ pub enum PeerRequest {
         device_id: String,
         auth_token: String,
     },
+    /// A pending-device join request signed with the group secret. This is the
+    /// only peer request accepted before a device becomes an active member.
+    #[serde(rename_all = "camelCase")]
+    JoinRequest { request_code: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +65,12 @@ pub enum PeerResponse {
     },
     #[serde(rename_all = "camelCase")]
     Package { package: Box<SignedSyncPackage> },
+    #[serde(rename_all = "camelCase")]
+    JoinRequestAccepted {
+        group_id: String,
+        member_id: String,
+        status: String,
+    },
     #[serde(rename_all = "camelCase")]
     Error { message: String },
 }
@@ -127,11 +137,23 @@ impl PeerTransport for TcpPeerTransport {
         match send_request(address, port, &req).await? {
             PeerResponse::Package { package } => Ok(*package),
             PeerResponse::Error { message } => Err(AppError::Network(message)),
-            PeerResponse::Status { .. } => Err(AppError::Network(
-                "Peer returned an unexpected status response.".to_string(),
-            )),
+            PeerResponse::Status { .. } | PeerResponse::JoinRequestAccepted { .. } => Err(
+                AppError::Network("Peer returned an unexpected response.".to_string()),
+            ),
         }
     }
+}
+
+/// Submits a signed pending join request to an Owner or receiver peer.
+pub async fn submit_join_request(
+    address: &str,
+    port: u16,
+    request_code: &str,
+) -> Result<PeerResponse, AppError> {
+    let request = PeerRequest::JoinRequest {
+        request_code: request_code.to_string(),
+    };
+    send_request(address, port, &request).await
 }
 
 pub async fn send_request(
