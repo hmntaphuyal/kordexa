@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 
 import type { UseSessionManagerResult } from '../../hooks/useSessionManager';
+import { getErrorMessage, importSessionsXml } from '../../services/backend';
 import { buildSessionTree } from '../../services/sessionTree';
 import type { FolderDraft, SavedSession, SessionDraft, SessionFolder } from '../../types/session';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -17,6 +18,7 @@ import {
   PlusIcon,
   SearchIcon,
   TrashIcon,
+  UploadIcon,
   WarningIcon,
   XIcon,
 } from '../common/icons';
@@ -82,6 +84,32 @@ export function SessionManager({
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const xmlInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportXmlFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) {
+        return;
+      }
+      setImportMessage(null);
+      clearError();
+      try {
+        const xml = await file.text();
+        const report = await importSessionsXml(xml);
+        await reload();
+        const summary = `Imported ${report.importedSessions} session(s), ${report.createdFolders} new folder(s), skipped ${report.skippedSessions}.`;
+        setImportMessage(
+          report.warnings.length > 0 ? `${summary} ${report.warnings[0]}` : summary,
+        );
+      } catch (err) {
+        setImportMessage(`Import failed: ${getErrorMessage(err)}`);
+      }
+    },
+    [clearError, reload],
+  );
 
   const filterActive = filter.trim().length > 0;
   const tree = useMemo(
@@ -332,6 +360,22 @@ export function SessionManager({
           </span>
         </div>
         <div className="session-sidebar__actions">
+          <input
+            ref={xmlInputRef}
+            type="file"
+            accept=".xml,text/xml,application/xml"
+            style={{ display: 'none' }}
+            onChange={(event) => void handleImportXmlFile(event)}
+          />
+          <button
+            type="button"
+            className="icon-button icon-button--sm"
+            onClick={() => xmlInputRef.current?.click()}
+            aria-label="Import sessions from XML"
+            title="Import sessions from SecureCRT XML (.xml)"
+          >
+            <UploadIcon size={17} />
+          </button>
           <button
             type="button"
             className="icon-button icon-button--sm"
@@ -411,6 +455,23 @@ export function SessionManager({
           </div>
         ) : (
           <>
+            {importMessage ? (
+              <div className="session-sidebar__error" role="status">
+                <div className="session-sidebar__error-text">
+                  <InfoIcon size={14} />
+                  <span>{importMessage}</span>
+                </div>
+                <div className="session-sidebar__error-actions">
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    onClick={() => setImportMessage(null)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {error ? (
               <div className="session-sidebar__error" role="alert">
                 <div className="session-sidebar__error-text">

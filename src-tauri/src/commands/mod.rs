@@ -1,7 +1,9 @@
 pub mod app_info;
+pub mod clipboard;
 pub mod credentials;
 pub mod data_management;
 pub mod folders;
+pub mod import_xml;
 pub mod sessions;
 pub mod settings;
 pub mod sync;

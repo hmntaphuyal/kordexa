@@ -1,7 +1,7 @@
 {
   "name": "kordexa",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Kordexa \u2014 lightweight terminal and network management for network engineers",
   "license": "Apache-2.0",
   "type": "module",

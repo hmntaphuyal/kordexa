@@ -111,6 +111,37 @@ function toSessionPayload(draft: SessionDraft): SessionPayload {
   return payload;
 }
 
+export async function clipboardReadText(): Promise<string> {
+  if (!isTauri()) {
+    return navigator.clipboard?.readText ? await navigator.clipboard.readText() : '';
+  }
+  return invoke<string>('clipboard_read_text');
+}
+
+export async function clipboardWriteText(text: string): Promise<void> {
+  if (!text) {
+    return;
+  }
+  if (!isTauri()) {
+    await navigator.clipboard?.writeText?.(text);
+    return;
+  }
+  await invoke('clipboard_write_text', { text });
+}
+
+export interface XmlImportReport {
+  importedSessions: number;
+  skippedSessions: number;
+  createdFolders: number;
+  reusedFolders: number;
+  warnings: string[];
+}
+
+export async function importSessionsXml(xml: string): Promise<XmlImportReport> {
+  requireDesktopBackend();
+  return invoke<XmlImportReport>('import_sessions_xml', { xml });
+}
+
 export async function getAppInfo(): Promise<AppInfo> {
   if (!isTauri()) {
     return FALLBACK_APP_INFO;

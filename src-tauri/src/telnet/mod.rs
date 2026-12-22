@@ -1,6 +1,6 @@
 pub mod protocol;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -244,7 +244,7 @@ impl TelnetManager {
                 "A connection with this identifier is already active.".to_string(),
             ));
         }
-        let (command_tx, command_rx) = mpsc::channel(128);
+        let (command_tx, command_rx) = mpsc::channel(512);
         let (cancel_tx, cancel_rx) = watch::channel(false);
         connections.insert(
             connection_id.clone(),
@@ -593,8 +593,40 @@ async fn connect_and_stream(
     let mut protocol = TelnetProtocol::new(&config.terminal_type, config.cols, config.rows);
     let mut login = LoginAutomation::new(config);
     let mut buffer = [0u8; 8192];
+    let mut pending_write: VecDeque<u8> = VecDeque::new();
+    const WRITE_CHUNK_BYTES: usize = 256;
 
     loop {
+        // Drain a small chunk when writable without ever starving reader.read()
+        // (avoids TCP echo deadlock when sending long commands to OLTs/routers).
+        if !pending_write.is_empty() {
+            let mut chunk = [0u8; WRITE_CHUNK_BYTES];
+            let chunk_len = pending_write.len().min(WRITE_CHUNK_BYTES);
+            for (i, slot) in chunk[..chunk_len].iter_mut().enumerate() {
+                *slot = pending_write[i];
+            }
+            match writer.try_write(&chunk[..chunk_len]) {
+                Ok(written) if written > 0 => {
+                    pending_write.drain(..written);
+                }
+                Ok(_) => {}
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(error) => {
+                    return TerminalOutcome {
+                        status: "error",
+                        message: format!("The connection was lost while sending input: {error}"),
+                        remote_address,
+                    };
+                }
+            }
+        }
+
+        let writable_future = if pending_write.is_empty() {
+            futures_util::future::Either::Left(std::future::pending::<std::io::Result<()>>())
+        } else {
+            futures_util::future::Either::Right(writer.writable())
+        };
+
         select_biased! {
             changed = cancel.changed().fuse() => {
                 let cancelled = changed.is_err() || *cancel.borrow();
@@ -607,38 +639,7 @@ async fn connect_and_stream(
                     };
                 }
             }
-            command = commands.recv().fuse() => {
-                match command {
-                    Some(Command::Data(bytes)) => {
-                        if let Err(error) = writer.write_all(&bytes).await {
-                            return TerminalOutcome {
-                                status: "error",
-                                message: format!("The connection was lost while sending input: {error}"),
-                                remote_address,
-                            };
-                        }
-                    }
-                    Some(Command::Resize(cols, rows)) => {
-                        if let Some(frame) = protocol.update_window_size(cols, rows) {
-                            if let Err(error) = writer.write_all(&frame).await {
-                                return TerminalOutcome {
-                                    status: "error",
-                                    message: format!("The connection was lost while resizing the terminal: {error}"),
-                                    remote_address,
-                                };
-                            }
-                        }
-                    }
-                    None => {
-                        let _ = writer.shutdown().await;
-                        return TerminalOutcome {
-                            status: "disconnected",
-                            message: "Disconnected.".to_string(),
-                            remote_address,
-                        };
-                    }
-                }
-            }
+            // Always prioritize reading echoed output so long commands cannot deadlock.
             read = reader.read(&mut buffer).fuse() => {
                 match read {
                     Ok(0) => {
@@ -652,23 +653,11 @@ async fn connect_and_stream(
                     Ok(count) => {
                         let outcome = protocol.feed(&buffer[..count]);
                         if !outcome.responses.is_empty() {
-                            if let Err(error) = writer.write_all(&outcome.responses).await {
-                                return TerminalOutcome {
-                                    status: "error",
-                                    message: format!("The connection was lost during Telnet negotiation: {error}"),
-                                    remote_address,
-                                };
-                            }
+                            pending_write.extend(outcome.responses);
                         }
                         if !outcome.output.is_empty() {
                             if let Some(login_response) = login.on_output(&outcome.output) {
-                                if let Err(error) = writer.write_all(&login_response).await {
-                                    return TerminalOutcome {
-                                        status: "error",
-                                        message: format!("The connection was lost during login: {error}"),
-                                        remote_address,
-                                    };
-                                }
+                                pending_write.extend(login_response);
                             }
                             sink(TelnetEvent::Output {
                                 connection_id: connection_id.to_string(),
@@ -690,6 +679,35 @@ async fn connect_and_stream(
                             remote_address,
                         };
                     }
+                }
+            }
+            command = commands.recv().fuse() => {
+                match command {
+                    Some(Command::Data(bytes)) => {
+                        pending_write.extend(bytes);
+                    }
+                    Some(Command::Resize(cols, rows)) => {
+                        if let Some(frame) = protocol.update_window_size(cols, rows) {
+                            pending_write.extend(frame);
+                        }
+                    }
+                    None => {
+                        let _ = writer.shutdown().await;
+                        return TerminalOutcome {
+                            status: "disconnected",
+                            message: "Disconnected.".to_string(),
+                            remote_address,
+                        };
+                    }
+                }
+            }
+            ready = writable_future.fuse() => {
+                if let Err(error) = ready {
+                    return TerminalOutcome {
+                        status: "error",
+                        message: format!("The connection was lost while waiting to send input: {error}"),
+                        remote_address,
+                    };
                 }
             }
         }

@@ -5,6 +5,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Terminal } from '@xterm/xterm';
 
+import { clipboardReadText, clipboardWriteText } from '../../services/backend';
 import { readTerminalTheme } from '../../terminal/terminalTheme';
 import type { TerminalHandle, TerminalTab } from '../../types/terminal';
 import type { Theme } from '../../types/theme';
@@ -126,7 +127,7 @@ export function TerminalView({
       callbacksRef.current.onResize(tabInfo.id, cols, rows);
     });
 
-    // Auto-copy selected text to clipboard for quick terminal workflows.
+    // Auto-copy selected text to the OS clipboard for quick terminal workflows.
     let lastCopied = '';
     const selectionDisposable = terminal.onSelectionChange(() => {
       const selected = terminal.getSelection();
@@ -134,14 +135,14 @@ export function TerminalView({
         return;
       }
       lastCopied = selected;
-      if (navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(selected).catch(() => undefined);
-      }
+      void clipboardWriteText(selected).catch(() => {
+        if (navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(selected).catch(() => undefined);
+        }
+      });
     });
 
-    // Right-click pastes clipboard instantly into the active connected Telnet session.
-    const handleContextMenu = (event: MouseEvent) => {
-      event.preventDefault();
+    const pasteFromSystemClipboard = () => {
       if (!connectedRef.current) {
         return;
       }
@@ -149,21 +150,55 @@ export function TerminalView({
         if (!text) return;
         callbacksRef.current.onInput(tabInfo.id, text);
       };
-      if (navigator.clipboard?.readText) {
-        void navigator.clipboard
-          .readText()
-          .then((text) => sendPaste(text || lastCopied))
-          .catch(() => sendPaste(lastCopied));
-      } else {
-        sendPaste(lastCopied);
-      }
+      // Prefer the native OS clipboard so text copied *outside* Kordexa
+      // (browser, editor, other apps) always pastes reliably on Linux/Windows/macOS.
+      void clipboardReadText()
+        .then((text) => {
+          if (text) {
+            sendPaste(text);
+            return;
+          }
+          if (navigator.clipboard?.readText) {
+            return navigator.clipboard
+              .readText()
+              .then((fallback) => sendPaste(fallback || lastCopied))
+              .catch(() => sendPaste(lastCopied));
+          }
+          sendPaste(lastCopied);
+        })
+        .catch(() => {
+          if (navigator.clipboard?.readText) {
+            void navigator.clipboard
+              .readText()
+              .then((fallback) => sendPaste(fallback || lastCopied))
+              .catch(() => sendPaste(lastCopied));
+          } else {
+            sendPaste(lastCopied);
+          }
+        });
+    };
+
+    // Right-click pastes clipboard instantly into the active connected Telnet session.
+    const handleContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      pasteFromSystemClipboard();
     };
     host.addEventListener('contextmenu', handleContextMenu);
 
-    // Press Enter on a disconnected/errored tab to reconnect immediately in
-    // the same tab. The custom xterm handler also works while stdin is
-    // disabled/read-only after the remote device drops an idle session.
+    // Support Ctrl+Shift+V / Shift+Insert from the system clipboard as well,
+    // and Enter to reconnect on disconnected/errored tabs.
     terminal.attachCustomKeyEventHandler((event) => {
+      if (event.type === 'keydown') {
+        const isPasteShortcut =
+          (event.ctrlKey && event.shiftKey && (event.key === 'V' || event.key === 'v')) ||
+          (event.shiftKey && event.key === 'Insert');
+        if (isPasteShortcut && connectedRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          pasteFromSystemClipboard();
+          return false;
+        }
+      }
       if (
         event.key !== 'Enter' ||
         event.ctrlKey ||

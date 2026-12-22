@@ -19,7 +19,9 @@ use tauri::Manager;
 
 use commands::{
     app_info::app_info,
+    clipboard::{clipboard_read_text, clipboard_write_text},
     credentials::{delete_session_credential, set_session_credential},
+    import_xml::import_sessions_xml,
     data_management::{
         data_management_clear_sessions_and_folders, data_management_delete_all_folders,
         data_management_delete_all_sessions, data_management_delete_empty_folders,
@@ -75,6 +77,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            clipboard_read_text,
+            clipboard_write_text,
+            import_sessions_xml,
             list_sessions,
             create_session,
             update_session,
