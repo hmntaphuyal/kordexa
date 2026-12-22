@@ -766,20 +766,19 @@ pub fn delete_group(
     credentials: &dyn CredentialStore,
     group_id: &str,
 ) -> Result<(), AppError> {
-    let (actor, allow_pub) = get_local_member(connection, group_id)?;
-    let actor_role = Role::from_db(&actor.role)?;
-    require_permission(
-        actor_role,
-        &actor.status,
-        &actor.permissions,
-        allow_pub,
-        Permission::DeleteGroup,
-    )?;
-    let key_version: u32 = connection.query_row(
-        "SELECT key_version FROM sync_groups WHERE id = ?1",
-        params![group_id],
-        |row| row.get(0),
-    )?;
+    // Removing a group from this device is a local "leave group" action, not a
+    // remote group-management operation. It must remain available to pending,
+    // revoked and non-owner members so a mistyped join request can always be
+    // cleaned up. Personal data is never deleted and shared records are
+    // converted back to personal records below.
+    let key_version: u32 = connection
+        .query_row(
+            "SELECT key_version FROM sync_groups WHERE id = ?1",
+            params![group_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Sync group not found.".to_string()))?;
     // Personal sessions are untouched; shared records convert back to personal rather than deleting user data.
     let tx = connection.transaction()?;
     tx.execute(
@@ -796,6 +795,29 @@ pub fn delete_group(
         let _ = credentials.delete_secret(&group_secret_ref(group_id, v));
     }
     Ok(())
+}
+
+pub fn group_invitation(
+    connection: &Connection,
+    credentials: &dyn CredentialStore,
+    group_id: &str,
+) -> Result<GroupInvitation, AppError> {
+    let (name, key_version, key_fingerprint): (String, u32, String) = connection
+        .query_row(
+            "SELECT name, key_version, key_fingerprint FROM sync_groups WHERE id = ?1",
+            params![group_id],
+            |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as u32, row.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Sync group not found.".to_string()))?;
+    let group_secret = get_group_secret(credentials, group_id, key_version)?;
+    Ok(GroupInvitation {
+        group_id: group_id.to_string(),
+        group_name: name,
+        key_version,
+        key_fingerprint,
+        group_secret,
+    })
 }
 
 pub fn rotate_group_key(

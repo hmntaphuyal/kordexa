@@ -5,11 +5,11 @@ use crate::state::AppState;
 use crate::sync::package::{ImportDiffPreview, SignedSyncPackage};
 use crate::sync::{
     add_peer, apply_verified_package, approve_or_revoke_member, create_group, delete_group,
-    export_package_json, join_group_request, list_audit_events, list_groups, list_members,
-    list_peers, list_versions, preview_package_import, publish_version, restore_version_as_new,
-    rotate_group_key, set_group_hosting, set_group_paused, transfer_ownership, CreateGroupInput,
-    CreateGroupResult, GroupInvitation, JoinGroupInput, SyncAuditEvent, SyncGroup, SyncMember,
-    SyncPeerRecord, SyncVersionSummary,
+    export_package_json, group_invitation, join_group_request, list_audit_events, list_groups,
+    list_members, list_peers, list_versions, preview_package_import, publish_version,
+    restore_version_as_new, rotate_group_key, set_group_hosting, set_group_paused,
+    transfer_ownership, CreateGroupInput, CreateGroupResult, GroupInvitation, JoinGroupInput,
+    SyncAuditEvent, SyncGroup, SyncMember, SyncPeerRecord, SyncVersionSummary,
 };
 
 #[tauri::command]
@@ -93,6 +93,16 @@ pub fn sync_set_hosting(
     state
         .service
         .with_db_and_credentials(|conn, _| set_group_hosting(conn, &group_id, hosting_enabled))
+}
+
+#[tauri::command]
+pub fn sync_group_invitation(
+    state: State<'_, AppState>,
+    group_id: String,
+) -> Result<GroupInvitation, AppError> {
+    state
+        .service
+        .with_db_and_credentials(|conn, creds| group_invitation(conn, creds, &group_id))
 }
 
 #[tauri::command]

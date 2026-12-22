@@ -381,6 +381,11 @@ export async function syncSetHosting(
   return invoke<SyncGroup>('sync_set_hosting', { groupId, hostingEnabled });
 }
 
+export async function syncGroupInvitation(groupId: string): Promise<GroupInvitation> {
+  requireDesktopBackend();
+  return invoke<GroupInvitation>('sync_group_invitation', { groupId });
+}
+
 export async function syncRotateKey(groupId: string): Promise<GroupInvitation> {
   requireDesktopBackend();
   return invoke<GroupInvitation>('sync_rotate_key', { groupId });

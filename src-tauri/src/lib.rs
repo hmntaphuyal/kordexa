@@ -32,10 +32,10 @@ use commands::{
     settings::{get_app_settings, update_app_settings},
     sync::{
         sync_add_peer, sync_apply_import, sync_create_group, sync_delete_group,
-        sync_export_package, sync_join_group, sync_list_audit, sync_list_groups, sync_list_members,
-        sync_list_peers, sync_list_versions, sync_preview_import, sync_publish_version,
-        sync_restore_version, sync_rotate_key, sync_set_hosting, sync_set_paused,
-        sync_transfer_ownership, sync_update_member,
+        sync_export_package, sync_group_invitation, sync_join_group, sync_list_audit,
+        sync_list_groups, sync_list_members, sync_list_peers, sync_list_versions,
+        sync_preview_import, sync_publish_version, sync_restore_version, sync_rotate_key,
+        sync_set_hosting, sync_set_paused, sync_transfer_ownership, sync_update_member,
     },
     tacacs::{
         autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button, import_tacacs,
@@ -115,6 +115,7 @@ pub fn run() {
             sync_transfer_ownership,
             sync_set_paused,
             sync_set_hosting,
+            sync_group_invitation,
             sync_rotate_key,
             sync_delete_group,
             sync_publish_version,

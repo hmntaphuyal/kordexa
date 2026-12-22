@@ -11,9 +11,9 @@ use crate::sync::transport::{
 };
 use crate::sync::{
     add_member_request, apply_verified_package, approve_or_revoke_member, create_group,
-    export_package_json, handle_peer_request, join_group_request, list_audit_events, list_members,
-    list_versions, preview_package_import, publish_version, record_tombstone,
-    restore_version_as_new, transfer_ownership, CreateGroupInput, JoinGroupInput,
+    delete_group, export_package_json, handle_peer_request, join_group_request, list_audit_events,
+    list_groups, list_members, list_versions, preview_package_import, publish_version,
+    record_tombstone, restore_version_as_new, transfer_ownership, CreateGroupInput, JoinGroupInput,
 };
 use crate::tacacs::{
     create_tacacs_credential, list_syncable_tacacs_credentials, resolve_tacacs_for_login,
@@ -157,6 +157,83 @@ fn tacacs_sync_flag_defaults_true_and_enforces_backend_exclusion() {
     assert!(!exported.contains("Personal-Root"));
     assert!(!exported.contains("shared-pass-123"));
     assert!(!exported.contains("local-only-secret"));
+}
+
+#[test]
+fn pending_join_request_can_be_removed_locally_without_deleting_user_data() {
+    let db = Database::open_in_memory().expect("db");
+    let owner_creds = MemoryCredentialStore::default();
+    let created = db
+        .with_conn(|conn| {
+            create_group(
+                conn,
+                &owner_creds,
+                &CreateGroupInput {
+                    name: "Wrong-Group".to_string(),
+                    owner_name: "Owner".to_string(),
+                    device_name: "Owner-PC".to_string(),
+                },
+            )
+        })
+        .expect("create group");
+    let gid = created.group.id.clone();
+
+    let staff_db = Database::open_in_memory().expect("staff db");
+    let staff_creds = MemoryCredentialStore::default();
+    let joined = staff_db
+        .with_conn(|conn| {
+            let group = join_group_request(
+                conn,
+                &staff_creds,
+                &JoinGroupInput {
+                    group_id: gid.clone(),
+                    group_name: "Wrong group name".to_string(),
+                    group_secret: created.invitation.group_secret.clone(),
+                    display_name: "Staff".to_string(),
+                    device_name: "Staff-PC".to_string(),
+                    role: Some("viewer".to_string()),
+                },
+            )?;
+            insert_session(
+                conn,
+                "shared-after-delete",
+                "Should become personal",
+                "10.2.0.1",
+                "shared",
+                Some(&gid),
+            );
+            Ok(group)
+        })
+        .expect("join group");
+    assert_eq!(joined.local_role, "viewer");
+
+    // A pending member has no owner permissions but must still be able to
+    // remove an accidentally saved group from the local device.
+    staff_db
+        .with_conn(|conn| delete_group(conn, &staff_creds, &gid))
+        .expect("delete pending group");
+
+    let groups = staff_db
+        .with_conn(|conn| list_groups(conn))
+        .expect("list groups");
+    assert!(groups.is_empty());
+    assert!(staff_creds
+        .get_secret(&group_secret_ref(&gid, 1))
+        .expect("read secret")
+        .is_none());
+
+    let (scope, group_id): (String, Option<String>) = staff_db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT scope, sync_group_id FROM sessions WHERE id = 'shared-after-delete'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(Into::into)
+        })
+        .expect("session preserved");
+    assert_eq!(scope, "personal");
+    assert_eq!(group_id, None);
 }
 
 #[test]

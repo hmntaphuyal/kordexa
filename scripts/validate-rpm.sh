@@ -17,9 +17,12 @@ fail() {
   exit 1
 }
 
-for tool in rpm rpm2cpio cpio desktop-file-validate file; do
+for tool in rpm tar desktop-file-validate file; do
   command -v "$tool" >/dev/null 2>&1 || fail "required tool '$tool' is not installed."
 done
+if ! command -v rpm2archive >/dev/null 2>&1 && ! command -v rpm2cpio >/dev/null 2>&1; then
+  fail "neither 'rpm2archive' nor 'rpm2cpio' is installed."
+fi
 
 [[ -f "$RPM_PATH" ]] || fail "package not found: $RPM_PATH"
 [[ "$(basename "$RPM_PATH")" == "$EXPECTED_NAME" ]] || \
@@ -110,10 +113,38 @@ while read -r path _size _mtime _digest mode user group _rest; do
 done <<<"$DUMP"
 
 # 5. Extract and validate the desktop entry and executable format.
-(
-  cd "$TMP_DIR/extract"
-  rpm2cpio "$RPM_PATH" 2>/dev/null | cpio -id --quiet
-) || fail "could not extract RPM payload."
+#
+# Prefer rpm2archive + tar: rpm 4.18 (Ubuntu 24.04) ships an rpm2cpio that can
+# write a complete payload and still exit with status 1, which breaks a
+# `rpm2cpio | cpio` pipeline under `set -o pipefail`. Fall back to rpm2cpio for
+# hosts that do not provide rpm2archive, but judge success by the extracted
+# payload rather than by rpm2cpio's exit status alone.
+extract_payload() {
+  local dest="$1"
+  if command -v rpm2archive >/dev/null 2>&1; then
+    if rpm2archive -n "$RPM_PATH" >"$TMP_DIR/payload.tar" 2>"$TMP_DIR/rpm2archive.err" \
+      && tar -xf "$TMP_DIR/payload.tar" -C "$dest"; then
+      return 0
+    fi
+    echo "rpm2archive extraction failed; falling back to rpm2cpio." >&2
+    cat "$TMP_DIR/rpm2archive.err" >&2 || true
+  fi
+
+  command -v rpm2cpio >/dev/null 2>&1 && command -v cpio >/dev/null 2>&1 || {
+    echo "rpm2cpio/cpio fallback is unavailable." >&2
+    return 1
+  }
+  rpm2cpio "$RPM_PATH" >"$TMP_DIR/payload.cpio" 2>"$TMP_DIR/rpm2cpio.err"
+  local rpm2cpio_status=$?
+  if [[ "$rpm2cpio_status" -ne 0 ]]; then
+    echo "rpm2cpio exited with status ${rpm2cpio_status}; checking whether the payload is complete." >&2
+    cat "$TMP_DIR/rpm2cpio.err" >&2 || true
+  fi
+  [[ -s "$TMP_DIR/payload.cpio" ]] || return 1
+  (cd "$dest" && cpio -id --quiet <"$TMP_DIR/payload.cpio")
+}
+
+extract_payload "$TMP_DIR/extract" || fail "could not extract RPM payload."
 [[ -f "$TMP_DIR/extract/usr/share/applications/Kordexa.desktop" ]] || fail "desktop entry missing from payload."
 desktop-file-validate "$TMP_DIR/extract/usr/share/applications/Kordexa.desktop" || \
   fail "desktop-file-validate rejected Kordexa.desktop."

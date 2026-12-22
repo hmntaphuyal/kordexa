@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
@@ -8,6 +8,7 @@ import {
   syncCreateGroup,
   syncDeleteGroup,
   syncExportPackage,
+  syncGroupInvitation,
   syncJoinGroup,
   syncListAudit,
   syncListGroups,
@@ -31,7 +32,7 @@ import type {
   SyncPeerRecord,
   SyncVersionSummary,
 } from '../../types/sync';
-import { InfoIcon, RefreshIcon, TrashIcon, WarningIcon } from '../common/icons';
+import { CopyIcon, InfoIcon, KeyIcon, RefreshIcon, TrashIcon, WarningIcon } from '../common/icons';
 import { Modal } from '../common/Modal';
 
 interface SyncPanelProps {
@@ -40,6 +41,29 @@ interface SyncPanelProps {
 }
 
 type SyncTab = 'overview' | 'members' | 'versions' | 'transfer' | 'peers' | 'audit';
+
+interface CopyValueButtonProps {
+  label: string;
+  value: string;
+  copied: boolean;
+  onCopy: (label: string, value: string) => void;
+}
+
+function CopyValueButton({ label, value, copied, onCopy }: CopyValueButtonProps) {
+  return (
+    <button
+      type="button"
+      className="button button--ghost button--sm"
+      onClick={() => onCopy(label, value)}
+      aria-label={`Copy ${label}`}
+      title={`Copy ${label}`}
+      style={{ padding: '2px 7px', fontSize: 11 }}
+    >
+      <CopyIcon size={12} />
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
 
 export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [groups, setGroups] = useState<SyncGroup[]>([]);
@@ -53,6 +77,8 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [invitation, setInvitation] = useState<GroupInvitation | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   // Create group form
   const [newGroupName, setNewGroupName] = useState('');
@@ -76,19 +102,52 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
 
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
 
+  const copyValue = useCallback(async (label: string, value: string) => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard access is unavailable in this webview.');
+      }
+      await navigator.clipboard.writeText(value);
+      setError(null);
+      setCopiedField(label);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedField(null);
+      }, 1800);
+    } catch (err) {
+      setError(`Unable to copy ${label}: ${getErrorMessage(err)}`);
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    },
+    [],
+  );
+
   const loadGroups = useCallback(async () => {
     try {
       const list = await syncListGroups();
       setGroups(list);
-      if (list.length > 0 && !activeGroupId) {
-        setActiveGroupId(list[0]?.id ?? null);
-      } else if (list.length === 0) {
-        setActiveGroupId(null);
-      }
+      setActiveGroupId((current) => {
+        if (list.length === 0) {
+          return null;
+        }
+        if (current && list.some((group) => group.id === current)) {
+          return current;
+        }
+        return list[0]?.id ?? null;
+      });
     } catch (err) {
       setError(getErrorMessage(err));
     }
-  }, [activeGroupId]);
+  }, []);
 
   const loadGroupDetails = useCallback(async (groupId: string) => {
     try {
@@ -281,10 +340,43 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
               fontSize: 12,
             }}
           >
-            <strong>Shareable Invitation (share securely out-of-band, shown once):</strong>
-            <div>Group ID: <code>{invitation.groupId}</code></div>
-            <div>Key Fingerprint: <code>{invitation.keyFingerprint}</code></div>
-            <div>Group Secret: <code>{invitation.groupSecret}</code></div>
+            <strong>Shareable Invitation (share securely out-of-band):</strong>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span>Group Name: <code>{invitation.groupName}</code></span>
+              <CopyValueButton
+                label="Group Name"
+                value={invitation.groupName}
+                copied={copiedField === 'Group Name'}
+                onCopy={(label, value) => void copyValue(label, value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span>Group ID: <code>{invitation.groupId}</code></span>
+              <CopyValueButton
+                label="Group ID"
+                value={invitation.groupId}
+                copied={copiedField === 'Group ID'}
+                onCopy={(label, value) => void copyValue(label, value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span>Key Fingerprint: <code>{invitation.keyFingerprint}</code></span>
+              <CopyValueButton
+                label="Key Fingerprint"
+                value={invitation.keyFingerprint}
+                copied={copiedField === 'Key Fingerprint'}
+                onCopy={(label, value) => void copyValue(label, value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span>Group Secret: <code>{invitation.groupSecret}</code></span>
+              <CopyValueButton
+                label="Group Secret"
+                value={invitation.groupSecret}
+                copied={copiedField === 'Group Secret'}
+                onCopy={(label, value) => void copyValue(label, value)}
+              />
+            </div>
             <button
               type="button"
               className="button button--ghost button--sm"
@@ -388,12 +480,36 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
 
             {tab === 'overview' ? (
               <div className="form-grid" style={{ fontSize: 12.5 }}>
-                <div><strong>Group:</strong> {activeGroup.name}</div>
-                <div><strong>Group ID:</strong> <code>{activeGroup.id}</code></div>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong>Group:</strong> {activeGroup.name}
+                  <CopyValueButton
+                    label="Group Name"
+                    value={activeGroup.name}
+                    copied={copiedField === 'Group Name'}
+                    onCopy={(label, value) => void copyValue(label, value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong>Group ID:</strong> <code>{activeGroup.id}</code>
+                  <CopyValueButton
+                    label="Group ID"
+                    value={activeGroup.id}
+                    copied={copiedField === 'Group ID'}
+                    onCopy={(label, value) => void copyValue(label, value)}
+                  />
+                </div>
                 <div><strong>Role:</strong> {activeGroup.localRole}</div>
                 <div><strong>Version:</strong> Local V{activeGroup.currentVersion} / Latest V{activeGroup.latestKnownVersion}</div>
                 <div><strong>Status:</strong> {activeGroup.paused ? 'Synchronization paused' : activeGroup.currentVersion === activeGroup.latestKnownVersion ? 'Up to date' : 'Update available'}</div>
-                <div><strong>Key Fingerprint:</strong> <code>{activeGroup.keyFingerprint}</code> (v{activeGroup.keyVersion})</div>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong>Key Fingerprint:</strong> <code>{activeGroup.keyFingerprint}</code> (v{activeGroup.keyVersion})
+                  <CopyValueButton
+                    label="Key Fingerprint"
+                    value={activeGroup.keyFingerprint}
+                    copied={copiedField === 'Key Fingerprint'}
+                    onCopy={(label, value) => void copyValue(label, value)}
+                  />
+                </div>
                 <div><strong>Active Members:</strong> {activeGroup.memberCount}</div>
                 <div><strong>Temporary Hosting:</strong> {activeGroup.hostingEnabled ? 'Enabled' : 'Disabled'}</div>
 
@@ -420,6 +536,17 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                     type="button"
                     className="button button--ghost button--sm"
                     onClick={() =>
+                      void syncGroupInvitation(activeGroup.id)
+                        .then(setInvitation)
+                        .catch((e) => setError(getErrorMessage(e)))
+                    }
+                  >
+                    <KeyIcon size={15} /> Show Invitation / Copy Secret
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    onClick={() =>
                       void syncRotateKey(activeGroup.id).then((inv) => {
                         setInvitation(inv);
                         void loadGroups();
@@ -431,11 +558,18 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                   <button
                     type="button"
                     className="button button--danger button--sm"
-                    onClick={() =>
-                      void syncDeleteGroup(activeGroup.id).then(loadGroups).catch((e) => setError(getErrorMessage(e)))
-                    }
+                    onClick={() => {
+                      const removedName = activeGroup.name;
+                      void syncDeleteGroup(activeGroup.id)
+                        .then(async () => {
+                          setInvitation(null);
+                          setNotice(`Removed “${removedName}” from this device.`);
+                          await loadGroups();
+                        })
+                        .catch((e) => setError(getErrorMessage(e)));
+                    }}
                   >
-                    <TrashIcon size={15} /> Delete Group
+                    <TrashIcon size={15} /> Delete / Leave Group
                   </button>
                 </div>
               </div>
