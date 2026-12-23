@@ -255,7 +255,9 @@ Frontend design decisions:
 - TACACS button-bar text imports parse `Z:"Section"` headers and `SEND,` CSV entries in Rust.
   Preview responses contain only labels, button bars, colours and `hasSecret`; send strings are
   written to the OS keyring before a transactional SQLite insert, cleaned up on failure, and
-  skipped with non-secret warnings when a label already exists.
+  skipped with non-secret warnings when a label already exists. The explicit
+  `get_tacacs_send_string` command loads a stored Send String only when the Edit TACACS dialog is
+  opened; list, preview, sync and export responses never contain Send String values.
 
 #### Tauri commands
 
@@ -277,6 +279,7 @@ Frontend design decisions:
 | `set_session_credential` | `input: { sessionId, secret }` | `Session` |
 | `delete_session_credential` | `sessionId` | `()` |
 | `list_tacacs` / `create_tacacs` / `update_tacacs` / `delete_tacacs` | entry input / id | `TacacsCredential` / `()` |
+| `get_tacacs_send_string` | entry id | stored Send String for the Edit TACACS dialog (or `null`) |
 | `preview_tacacs_import` | `content`, optional `defaultButtonBar` | non-secret `TacacsImportPreview` |
 | `import_tacacs` | `content`, optional `defaultButtonBar` | `TacacsImportResult` |
 | `execute_tacacs_button` / `autofill_tacacs_login` | connection/entry identifiers | acknowledgement |

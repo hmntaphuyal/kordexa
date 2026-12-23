@@ -32,7 +32,7 @@ See [WINDOWS_BUILD.md](WINDOWS_BUILD.md) for native installer build and verifica
 - Xcode Command Line Tools
 - Rust stable
 
-macOS source builds are not packaged or tested for v0.3.0.
+macOS source builds are not packaged or tested for v0.3.1.
 
 ## Install and run
 
@@ -72,7 +72,7 @@ node scripts/stage-artifacts.mjs rpm    # or deb/linux/windows/exe
 node scripts/checksums.mjs artifacts --strict
 ```
 
-RPM packaging is published in the v0.3.0 release; the RPM can be built and validated on
+RPM packaging is published in the v0.3.1 release; the RPM can be built and validated on
 Debian/Ubuntu without Fedora/RHEL tooling, but native Fedora/RHEL-family runtime testing is still
 pending. See
 [RPM_PACKAGING.md](RPM_PACKAGING.md).
@@ -168,7 +168,8 @@ and `gnome-keyring-daemon` for keyring tests.
    nothing. Confirm secrets never appear in `kordexa.db`, `localStorage`, logs or previews.
 6. TACACS: create/edit/delete entries, toggle Sync, test login autofill and Send String. Right-click
    the TACACS bar for **Add TACACS** / **Import TACACS**; verify preview omits send strings,
-   duplicates are reported without failing the import and secrets live in the keyring.
+   duplicates are reported without failing the import, stored Send Strings appear in **Edit
+   TACACS**, `\n` sequences send as separate Enter steps and secrets live in the keyring.
 7. Settings: change theme, terminal font size and display scale, restart and confirm persistence
    and terminal refit. Confirm Fit, Search and Unicode 11 behavior.
 8. Global Sync: create/join a group using both the one-code invitation and manual fields, manage

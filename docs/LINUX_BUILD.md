@@ -1,6 +1,6 @@
 # Linux Build and Packaging
 
-Kordexa v0.3.0 publishes Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux.
+Kordexa v0.3.1 publishes Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux.
 The RPM is built by
 `build-linux.sh` and CI on Ubuntu 24.04 and metadata/payload-validated, but native
 Fedora/RHEL-family runtime testing is still pending. AppImage is not built or published by
@@ -30,8 +30,8 @@ The default target remains `deb`, so `.deb` builds do not install or require RPM
 tools. The script accepts an optional target:
 
 ```bash
-./scripts/build-linux.sh deb            # default: stage artifacts/Kordexa_0.3.0_amd64.deb
-./scripts/build-linux.sh rpm            # stage artifacts/Kordexa-0.3.0-1.x86_64.rpm
+./scripts/build-linux.sh deb            # default: stage artifacts/Kordexa_0.3.1_amd64.deb
+./scripts/build-linux.sh rpm            # stage artifacts/Kordexa-0.3.1-1.x86_64.rpm
 ./scripts/build-linux.sh all            # build and stage both packages
 ./scripts/build-linux.sh deb --skip-install   # skip npm ci when dependencies are installed
 ```
@@ -47,15 +47,15 @@ node scripts/stage-artifacts.mjs linux
 
 Outputs:
 
-- Tauri bundle: `src-tauri/target/release/bundle/deb/Kordexa_0.3.0_amd64.deb`
-- Public staged artifact: `artifacts/Kordexa_0.3.0_amd64.deb`
+- Tauri bundle: `src-tauri/target/release/bundle/deb/Kordexa_0.3.1_amd64.deb`
+- Public staged artifact: `artifacts/Kordexa_0.3.1_amd64.deb`
 - Checksum file: `artifacts/SHA256SUMS.txt` (updated for the known release artifacts present in
   `artifacts/`)
 
 The package is configured in `src-tauri/tauri.conf.json` with:
 
 - Package name: `kordexa`
-- Version: read from `tauri.conf.json` (`0.3.0`)
+- Version: read from `tauri.conf.json` (`0.3.1`)
 - Architecture: `amd64`
 - Section: `net`
 - Priority: `optional`
@@ -67,8 +67,8 @@ The package is configured in `src-tauri/tauri.conf.json` with:
 ## Inspect the package
 
 ```bash
-dpkg-deb -I artifacts/Kordexa_0.3.0_amd64.deb
-dpkg-deb -c artifacts/Kordexa_0.3.0_amd64.deb
+dpkg-deb -I artifacts/Kordexa_0.3.1_amd64.deb
+dpkg-deb -c artifacts/Kordexa_0.3.1_amd64.deb
 sha256sum -c artifacts/SHA256SUMS.txt
 ```
 
@@ -81,7 +81,7 @@ hicolor icons at 32/64/128/512/256@2 sizes, `/usr/lib/Kordexa/gstreamer-1.0/libg
 On Debian/Ubuntu:
 
 ```bash
-sudo apt install ./Kordexa_0.3.0_amd64.deb
+sudo apt install ./Kordexa_0.3.1_amd64.deb
 kordexa
 sudo apt remove kordexa
 ```
@@ -109,8 +109,8 @@ so the package can be built on Debian/Ubuntu:
 
 Outputs:
 
-- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.3.0-1.x86_64.rpm`
-- Public staged artifact: `artifacts/Kordexa-0.3.0-1.x86_64.rpm`
+- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.3.1-1.x86_64.rpm`
+- Public staged artifact: `artifacts/Kordexa-0.3.1-1.x86_64.rpm`
 - Checksum file: `artifacts/SHA256SUMS.txt`
 
 `scripts/build-linux.sh` sets `umask 022` and normalizes packaged input permissions
@@ -122,7 +122,7 @@ Install the RPM query/validation tools on Debian/Ubuntu (they are not needed to 
 
 ```bash
 sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
-bash scripts/validate-rpm.sh artifacts/Kordexa-0.3.0-1.x86_64.rpm
+bash scripts/validate-rpm.sh artifacts/Kordexa-0.3.1-1.x86_64.rpm
 ```
 
 This checks header metadata, exact file layout, runtime dependencies, `root:root` ownership and
@@ -132,10 +132,10 @@ back to `rpm2cpio` + `cpio` (validating the extracted payload, not `rpm2cpio`'s 
 Ubuntu 24.04's `rpm` 4.18 quirk does not fail validation. It does not prove runtime behavior on
 Fedora/RHEL-family.
 
-Install the published v0.3.0 RPM on Fedora 44+ or RHEL/Rocky/AlmaLinux 10 with EPEL 10:
+Install the published v0.3.1 RPM on Fedora 44+ or RHEL/Rocky/AlmaLinux 10 with EPEL 10:
 
 ```bash
-sudo dnf install ./Kordexa-0.3.0-1.x86_64.rpm
+sudo dnf install ./Kordexa-0.3.1-1.x86_64.rpm
 kordexa
 sudo dnf remove kordexa
 ```
@@ -163,8 +163,8 @@ touching the host system:
 
 ```bash
 tmp="$(mktemp -d)"
-dpkg-deb -x artifacts/Kordexa_0.3.0_amd64.deb "$tmp/root"
-dpkg-deb -e artifacts/Kordexa_0.3.0_amd64.deb "$tmp/control"
+dpkg-deb -x artifacts/Kordexa_0.3.1_amd64.deb "$tmp/root"
+dpkg-deb -e artifacts/Kordexa_0.3.1_amd64.deb "$tmp/control"
 ```
 
 Package metadata, dependency declarations, maintainer scripts and installed file layout should be

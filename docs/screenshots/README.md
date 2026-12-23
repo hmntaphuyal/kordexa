@@ -2,7 +2,7 @@
 
 This directory is reserved for curated Kordexa release screenshots.
 
-No screenshots are committed for v0.3.0 yet. When adding screenshots:
+No screenshots are committed for v0.3.1 yet. When adding screenshots:
 
 - Use the current release build with the real desktop UI.
 - Prefer light and dark theme captures of the terminal workspace and session manager.

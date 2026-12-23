@@ -17,7 +17,7 @@ notes; it does not imply every operating system or desktop distribution has been
 | 9. Per-TACACS Credential Sync Control | Reusable TACACS manager, OS keyring storage, `Sync` checkbox (default on), backend export/sync exclusion, login autofill, Send String | **Complete** |
 | 10. Production Hardening & Desktop Polish | Dense native-style UI, display scale, theme overrides, keyboard shortcuts, error mapping, cleanup, packaging checks | **Complete** |
 | 11. TACACS Import & Connection Polish | Right-click TACACS bar Add/Import context menu, TACACS button-bar text import with keyring storage and preview, About in status bar, automatic saved/temporary connections, toolbar Reconnect | **Complete** |
-| 12. Public Release Readiness | CI/build/release workflows, version/checksum/artifact scripts, Apache-2.0 notices, dependency/security/performance reviews, Linux `.deb`, Linux `.rpm` and Windows NSIS packaging | **Complete through v0.3.0** (see release verification notes for built/installed/tested boundaries); v0.3.0 publishes the Linux `.deb`, Linux `.rpm` and Windows NSIS installer, with RPM built and metadata/payload-validated in CI and locally and native Fedora/RHEL-family runtime testing still pending |
+| 12. Public Release Readiness | CI/build/release workflows, version/checksum/artifact scripts, Apache-2.0 notices, dependency/security/performance reviews, Linux `.deb`, Linux `.rpm` and Windows NSIS packaging | **Complete through v0.3.1** (see release verification notes for built/installed/tested boundaries); v0.3.1 publishes the Linux `.deb`, Linux `.rpm` and Windows NSIS installer, with RPM built and metadata/payload-validated in CI and locally and native Fedora/RHEL-family runtime testing still pending |
 
 ## Milestone notes
 
@@ -41,7 +41,7 @@ notes; it does not imply every operating system or desktop distribution has been
   and added a direct toolbar Reconnect action.
 - **Milestone 12** added reproducible build/verification scripts, GitHub Actions CI/build/release
   workflows, Apache-2.0/third-party notices, security/licence/performance reviews and Linux/Windows
-  installer packaging. RPM packaging for Fedora/RHEL-family is included in v0.3.0 with CI/local
+  installer packaging. RPM packaging for Fedora/RHEL-family is included in v0.3.1 with CI/local
   metadata and payload validation; native Fedora/RHEL-family runtime validation remains pending.
 
 ## Future enhancements
@@ -55,5 +55,5 @@ notes; it does not imply every operating system or desktop distribution has been
   and EPEL 10-family systems) of the published RPM package (see
   [RPM_PACKAGING.md](RPM_PACKAGING.md)).
 - Signed Windows/macOS release packaging, notarization and automatic updates (updater artifacts
-  are intentionally disabled in v0.3.0).
+  are intentionally disabled in v0.3.1).
 - Native Windows/macOS runtime verification and installer validation on clean machines.

@@ -2,16 +2,16 @@
 
 ## Download and Install
 
-The current published release is **v0.3.0**. Use the version-independent
+The current published release is **v0.3.1**. Use the version-independent
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) to find the newest
 release, and download assets only from the official GitHub Release.
 
 | Platform | Download | Install / notes |
 | --- | --- | --- |
-| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/Kordexa_0.3.0_amd64.deb) | `sudo apt install ./Kordexa_0.3.0_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.0-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/Kordexa-0.3.0-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.3.0-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
-| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/SHA256SUMS.txt) | Verify downloaded files before installing |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.1_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa_0.3.1_amd64.deb) | `sudo apt install ./Kordexa_0.3.1_amd64.deb` |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.1-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa-0.3.1-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.3.1-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/SHA256SUMS.txt) | Verify downloaded files before installing |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Verify downloads and signing status
@@ -162,6 +162,10 @@ in memory only and are discarded when the tab closes.
 Click the **Key icon** in the top header to manage reusable TACACS credential entries:
 
 - Passwords and send strings are stored exclusively in the OS keyring.
+- Send String escapes such as `\n` are transmitted as separate input steps: `admin\nadmin`
+  sends `admin`, presses **Enter**, then sends `admin`.
+- Opening **Edit TACACS** loads the stored Send String from the OS keyring so imported and saved
+  values can be viewed and edited. Leave it blank to keep the existing secret.
 - **Sync** is checked by default when creating a new entry.
 - Uncheck **Sync** to keep an entry local-only (it continues working normally with the
   **Login / Autofill** button when a Telnet tab is connected, but is excluded from all sync and
@@ -179,8 +183,9 @@ drag-and-drop, or pasted contents. Files may contain section headers such as `Z:
 ```
 
 Preview lists each button's label, button bar and colour without ever displaying the send string.
-Importing stores send strings only in the OS keyring. Labels that already exist on this computer
-are skipped and reported as warnings rather than failing the import.
+Importing stores send strings only in the OS keyring; lists, previews, exports and logs remain
+secret-free. Labels that already exist on this computer are skipped and reported as warnings
+rather than failing the import.
 
 ### About
 

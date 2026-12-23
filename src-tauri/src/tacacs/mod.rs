@@ -485,6 +485,20 @@ pub fn resolve_tacacs_for_login(
     })
 }
 
+/// Loads the stored Send String for the Edit TACACS dialog. This is an
+/// explicit edit-only lookup; list/preview/export responses never contain it.
+pub fn get_tacacs_send_string(
+    connection: &Connection,
+    credentials: &dyn CredentialStore,
+    id: &str,
+) -> Result<Option<String>, AppError> {
+    let entry = get_tacacs_credential(connection, id)?;
+    match entry.credential_reference.as_deref() {
+        Some(reference) => credentials.get_secret(reference),
+        None => Ok(None),
+    }
+}
+
 /// Returns true if a TACACS entry is eligible for sync/export. Enforced in Rust.
 #[allow(dead_code)]
 pub fn is_tacacs_syncable(entry: &TacacsCredential) -> bool {

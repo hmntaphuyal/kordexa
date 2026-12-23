@@ -1,8 +1,8 @@
 //! Kordexa Send String parser for OLT/CLI TACACS buttons.
 //!
 //! Supported escapes:
-//! - `\r` — carriage return (CR)
-//! - `\n` — newline / Enter (sent as CR LF for NVT Telnet)
+//! - `\r` — carriage return (CR), sent as a separate Enter step
+//! - `\n` — newline / Enter (sent as a separate Enter step / CR LF for NVT Telnet)
 //! - `\t` — tab
 //! - `\b` — backspace (0x08)
 //! - `\e` — escape (0x1b)
@@ -13,6 +13,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendStringStep {
     Text(String),
+    Enter,
     PauseOneSecond,
 }
 
@@ -20,6 +21,7 @@ pub fn parse_send_string(raw: &str, clipboard: Option<&str>) -> Vec<SendStringSt
     let mut steps = Vec::new();
     let mut current = String::new();
     let mut chars = raw.chars().peekable();
+    let mut saw_cr = false;
 
     let flush = |steps: &mut Vec<SendStringStep>, current: &mut String| {
         if !current.is_empty() {
@@ -32,44 +34,67 @@ pub fn parse_send_string(raw: &str, clipboard: Option<&str>) -> Vec<SendStringSt
             match chars.peek().copied() {
                 Some('r') => {
                     chars.next();
-                    current.push('\r');
+                    flush(&mut steps, &mut current);
+                    steps.push(SendStringStep::Enter);
+                    saw_cr = true;
                 }
                 Some('n') => {
                     chars.next();
-                    current.push('\n');
+                    if saw_cr {
+                        saw_cr = false;
+                    } else {
+                        flush(&mut steps, &mut current);
+                        steps.push(SendStringStep::Enter);
+                    }
                 }
                 Some('t') => {
                     chars.next();
+                    saw_cr = false;
                     current.push('\t');
                 }
                 Some('b') => {
                     chars.next();
+                    saw_cr = false;
                     current.push('\x08');
                 }
                 Some('e') => {
                     chars.next();
+                    saw_cr = false;
                     current.push('\x1b');
                 }
                 Some('\\') => {
                     chars.next();
+                    saw_cr = false;
                     current.push('\\');
                 }
                 Some('p') => {
                     chars.next();
+                    saw_cr = false;
                     flush(&mut steps, &mut current);
                     steps.push(SendStringStep::PauseOneSecond);
                 }
                 Some('v') => {
                     chars.next();
+                    saw_cr = false;
                     if let Some(clip) = clipboard {
                         current.push_str(clip);
                     }
                 }
                 _ => {
+                    saw_cr = false;
                     current.push('\\');
                 }
             }
+        } else if ch == '\r' || ch == '\n' {
+            if ch == '\n' && saw_cr {
+                saw_cr = false;
+            } else {
+                flush(&mut steps, &mut current);
+                steps.push(SendStringStep::Enter);
+                saw_cr = ch == '\r';
+            }
         } else {
+            saw_cr = false;
             current.push(ch);
         }
     }
@@ -86,17 +111,55 @@ mod tests {
         let steps = parse_send_string(r"enable\n<secret>\n", None);
         assert_eq!(
             steps,
-            vec![SendStringStep::Text("enable\n<secret>\n".to_string())]
+            vec![
+                SendStringStep::Text("enable".to_string()),
+                SendStringStep::Enter,
+                SendStringStep::Text("<secret>".to_string()),
+                SendStringStep::Enter,
+            ]
         );
 
         let with_pause = parse_send_string(r"user\n\ppassword\v\\x\t\b\e", Some("CLIP"));
         assert_eq!(
             with_pause,
             vec![
-                SendStringStep::Text("user\n".to_string()),
+                SendStringStep::Text("user".to_string()),
+                SendStringStep::Enter,
                 SendStringStep::PauseOneSecond,
                 SendStringStep::Text("passwordCLIP\\x\t\x08\x1b".to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn splits_newlines_and_coalesces_crlf_into_separate_enter_steps() {
+        assert_eq!(
+            parse_send_string(r"admin\nadmin", None),
+            vec![
+                SendStringStep::Text("admin".to_string()),
+                SendStringStep::Enter,
+                SendStringStep::Text("admin".to_string()),
+            ]
+        );
+        assert_eq!(
+            parse_send_string(r"admin\r\nadmin", None),
+            vec![
+                SendStringStep::Text("admin".to_string()),
+                SendStringStep::Enter,
+                SendStringStep::Text("admin".to_string()),
+            ]
+        );
+        assert_eq!(
+            parse_send_string("admin\nadmin", None),
+            vec![
+                SendStringStep::Text("admin".to_string()),
+                SendStringStep::Enter,
+                SendStringStep::Text("admin".to_string()),
+            ]
+        );
+        assert_eq!(
+            parse_send_string(r"\n\n", None),
+            vec![SendStringStep::Enter, SendStringStep::Enter]
         );
     }
 }

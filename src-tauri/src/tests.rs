@@ -955,6 +955,18 @@ fn tacacs_button_file_import_uses_keyring_and_skips_existing_labels() {
         .values()
         .any(|value| value == "fixture-user\\nfixture-pass\\n"));
 
+    // The Edit TACACS dialog can load the imported Send String explicitly,
+    // while ordinary list serialization remains secret-free.
+    let edit_secret = service
+        .with_db_and_credentials(|connection, credentials| {
+            crate::tacacs::get_tacacs_send_string(connection, credentials, &entries[0].id)
+        })
+        .expect("edit lookup should succeed");
+    assert_eq!(edit_secret.as_deref(), Some("enable\\nfixture-secret\\n"));
+    let serialized = serde_json::to_string(&entries).expect("entries should serialize");
+    assert!(!serialized.contains("fixture-secret"));
+    assert!(!serialized.contains("fixture-pass"));
+
     // Re-importing the same file skips existing labels instead of failing.
     let repeat = service
         .with_db_and_credentials(|connection, credentials| {

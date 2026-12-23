@@ -9,7 +9,8 @@ use crate::tacacs::button_file::{
 };
 use crate::tacacs::send_string::{parse_send_string, SendStringStep};
 use crate::tacacs::{
-    create_tacacs_credential, delete_tacacs_credential, list_tacacs_credentials,
+    create_tacacs_credential, delete_tacacs_credential,
+    get_tacacs_send_string as load_tacacs_send_string, list_tacacs_credentials,
     resolve_tacacs_for_login, update_tacacs_credential, TacacsCredential, TacacsCredentialInput,
 };
 
@@ -46,6 +47,18 @@ pub fn delete_tacacs(state: State<'_, AppState>, id: String) -> Result<(), AppEr
     state
         .service
         .with_db_and_credentials(|conn, creds| delete_tacacs_credential(conn, creds, &id))
+}
+
+/// Loads the stored Send String for the Edit TACACS dialog. Ordinary list,
+/// preview, export and sync responses remain secret-free.
+#[tauri::command]
+pub fn get_tacacs_send_string(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<String>, AppError> {
+    state
+        .service
+        .with_db_and_credentials(|conn, creds| load_tacacs_send_string(conn, creds, &id))
 }
 
 /// Parses a TACACS/button-bar text file and returns non-secret metadata for
@@ -95,6 +108,9 @@ pub async fn execute_tacacs_button(
         match step {
             SendStringStep::Text(text) => {
                 state.terminal.send_input(&connection_id, &text)?;
+            }
+            SendStringStep::Enter => {
+                state.terminal.send_input(&connection_id, "\r")?;
             }
             SendStringStep::PauseOneSecond => {
                 tokio::time::sleep(Duration::from_secs(1)).await;

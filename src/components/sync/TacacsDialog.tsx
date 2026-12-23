@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
@@ -6,6 +6,7 @@ import {
   deleteTacacs,
   executeTacacsButton,
   getErrorMessage,
+  getTacacsSendString,
   listTacacs,
   updateTacacs,
 } from '../../services/backend';
@@ -51,9 +52,11 @@ export function TacacsDialog({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const editRequestRef = useRef(0);
 
   const [label, setLabel] = useState('');
   const [sendString, setSendString] = useState('');
+  const [loadingSendString, setLoadingSendString] = useState(false);
   const [iconColor, setIconColor] = useState<ButtonIconColor>('green');
   const [buttonBar, setButtonBar] = useState('Default');
   const [description, setDescription] = useState('');
@@ -77,6 +80,8 @@ export function TacacsDialog({
   }, []);
 
   const startEdit = useCallback((entry: TacacsCredential) => {
+    const requestId = editRequestRef.current + 1;
+    editRequestRef.current = requestId;
     setEditingId(entry.id);
     setLabel(entry.name);
     setSendString('');
@@ -87,6 +92,27 @@ export function TacacsDialog({
     setSyncEnabled(entry.syncEnabled);
     setNotice(null);
     setError(null);
+    if (!entry.hasPassword) {
+      setLoadingSendString(false);
+      return;
+    }
+    setLoadingSendString(true);
+    void getTacacsSendString(entry.id)
+      .then((secret) => {
+        if (editRequestRef.current === requestId) {
+          setSendString(secret ?? '');
+        }
+      })
+      .catch((err) => {
+        if (editRequestRef.current === requestId) {
+          setError(getErrorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (editRequestRef.current === requestId) {
+          setLoadingSendString(false);
+        }
+      });
   }, []);
 
   useEffect(() => {
@@ -101,6 +127,8 @@ export function TacacsDialog({
   }, [initialEditId, load, startEdit]);
 
   const resetForm = () => {
+    editRequestRef.current += 1;
+    setLoadingSendString(false);
     setEditingId(null);
     setLabel('');
     setSendString('');
@@ -221,9 +249,11 @@ export function TacacsDialog({
 
           <label className="form-field">
             <span className="form-field__label">
-              {editingId
-                ? 'Send String (leave blank to keep stored secret in OS keyring)'
-                : 'Send String (stored securely in OS keyring)'}
+              {loadingSendString
+                ? 'Send String (loading stored value…)'
+                : editingId
+                  ? 'Send String (leave blank to keep stored secret in OS keyring)'
+                  : 'Send String (stored securely in OS keyring)'}
             </span>
             <textarea
               className="text-input"
@@ -233,6 +263,7 @@ export function TacacsDialog({
               placeholder={'enable\\n<password>\\n'}
               spellCheck={false}
               autoComplete="off"
+              disabled={loadingSendString}
               style={{ fontFamily: 'monospace' }}
             />
           </label>

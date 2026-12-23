@@ -311,6 +311,12 @@ export async function deleteTacacs(id: string): Promise<void> {
   await invoke('delete_tacacs', { id });
 }
 
+/** Loads the stored Send String only when the Edit TACACS dialog is opened. */
+export async function getTacacsSendString(id: string): Promise<string | null> {
+  requireDesktopBackend();
+  return invoke<string | null>('get_tacacs_send_string', { id });
+}
+
 export async function previewTacacsImport(
   content: string,
   defaultButtonBar?: string,

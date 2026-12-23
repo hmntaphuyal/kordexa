@@ -5,6 +5,21 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-23
+
+### Fixed
+
+- TACACS Send String newline playback: escaped `\n` (and `\r`) now split the Send String into
+  separate input steps, so `admin\nadmin` sends `admin`, presses Enter, then sends `admin`
+  instead of delivering one unbroken input. CRLF sequences are coalesced into a single Enter and
+  literal line breaks in edited Send Strings are handled the same way.
+- Imported TACACS Send String visibility: opening **Edit TACACS** now loads the stored Send
+  String from the OS keyring so imported and saved values are visible and editable. Retrieval is
+  an explicit edit-only backend command; ordinary list, preview, export and sync responses remain
+  secret-free.
+- Rust regression tests cover Send String newline/CRLF splitting and explicit imported Send
+  String edit retrieval without exposing secrets in list serialization.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

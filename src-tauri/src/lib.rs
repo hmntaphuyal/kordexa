@@ -42,8 +42,8 @@ use commands::{
         sync_update_member,
     },
     tacacs::{
-        autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button, import_tacacs,
-        list_tacacs, preview_tacacs_import, update_tacacs,
+        autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button,
+        get_tacacs_send_string, import_tacacs, list_tacacs, preview_tacacs_import, update_tacacs,
     },
     telnet::{
         telnet_connect, telnet_disconnect, telnet_resize, telnet_send_input, terminal_list,
@@ -141,6 +141,7 @@ pub fn run() {
             create_tacacs,
             update_tacacs,
             delete_tacacs,
+            get_tacacs_send_string,
             preview_tacacs_import,
             import_tacacs,
             execute_tacacs_button,
