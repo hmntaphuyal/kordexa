@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  rmSync,
   statSync,
 } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -117,6 +118,21 @@ if (platform === 'deb') {
 }
 
 mkdirSync(artifactsDir, { recursive: true });
+
+// Remove stale installers from older versions so artifacts/ cannot be mistaken
+// for the current release. Keep current-version artifacts and unrelated files.
+const expectedNamesSet = new Set(Object.values(expectedNames));
+for (const entry of readdirSync(artifactsDir)) {
+  if (
+    entry !== 'SHA256SUMS.txt' &&
+    !expectedNamesSet.has(entry) &&
+    /^Kordexa[_-].*\.(?:deb|rpm|exe)$/i.test(entry)
+  ) {
+    rmSync(resolve(artifactsDir, entry), { force: true });
+    console.log(`Removed stale artifact: ${entry}`);
+  }
+}
+
 const destination = resolve(artifactsDir, destinationName);
 if (resolve(source) !== destination) {
   copyFileSync(source, destination);

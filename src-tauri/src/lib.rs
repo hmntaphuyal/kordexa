@@ -8,7 +8,7 @@ mod services;
 mod state;
 mod sync;
 mod tacacs;
-mod telnet;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod validation;
@@ -45,12 +45,16 @@ use commands::{
         autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button, import_tacacs,
         list_tacacs, preview_tacacs_import, update_tacacs,
     },
-    telnet::{telnet_connect, telnet_disconnect, telnet_resize, telnet_send_input},
+    telnet::{
+        telnet_connect, telnet_disconnect, telnet_resize, telnet_send_input, terminal_list,
+        terminal_read_output,
+    },
 };
 use credentials::{CredentialStore, OsCredentialStore};
 use database::Database;
 use state::AppState;
-use telnet::{EventSink, TelnetEvent, TelnetManager};
+use terminal::events::TERMINAL_EVENT_NAME;
+use terminal::{EventSink, TerminalEvent, TerminalManager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -62,17 +66,41 @@ pub fn run() {
             let database = Database::open(&data_dir.join("kordexa.db"))?;
             let credentials: Arc<dyn CredentialStore> = Arc::new(OsCredentialStore::new());
             let app_handle = app.handle().clone();
-            let telnet_sink: EventSink = Arc::new(move |event: TelnetEvent| {
+            let terminal_sink: EventSink = Arc::new(move |event: TerminalEvent| {
                 use tauri::Emitter;
-                let _ = app_handle.emit("telnet:event", event);
+                let _ = app_handle.emit(TERMINAL_EVENT_NAME, event);
             });
-            let state = AppState::new(database, credentials, TelnetManager::new(), telnet_sink);
+            let state = AppState::new(database, credentials, TerminalManager::new(), terminal_sink);
             let sync_receiver =
                 sync::start_sync_receiver(state.service.database(), state.service.credentials());
             if let Ok(mut receiver) = state.sync_receiver.lock() {
                 *receiver = sync_receiver;
             }
             app.manage(state);
+
+            // Webview cache and local storage are version-scoped on Linux and Windows so a
+            // newly installed package never serves a stale cached frontend bundle. Application
+            // data (SQLite, backups and keyring credentials) remains in the stable app data dir.
+            let main_window = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+                .cloned()
+                .ok_or("main window configuration is missing")?;
+            let mut window_builder =
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &main_window)?;
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            {
+                let webview_data_dir = app
+                    .path()
+                    .app_local_data_dir()?
+                    .join("webview")
+                    .join(env!("CARGO_PKG_VERSION"));
+                window_builder = window_builder.data_directory(webview_data_dir);
+            }
+            window_builder.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -107,6 +135,8 @@ pub fn run() {
             telnet_send_input,
             telnet_resize,
             telnet_disconnect,
+            terminal_list,
+            terminal_read_output,
             list_tacacs,
             create_tacacs,
             update_tacacs,
@@ -146,7 +176,7 @@ pub fn run() {
         Ok(app) => app.run(|app_handle, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 let state = app_handle.state::<AppState>();
-                state.telnet.shutdown_all();
+                state.terminal.shutdown_all();
             }
         }),
         Err(error) => {

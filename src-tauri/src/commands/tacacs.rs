@@ -94,7 +94,7 @@ pub async fn execute_tacacs_button(
     for step in steps {
         match step {
             SendStringStep::Text(text) => {
-                state.telnet.send_input(&connection_id, &text).await?;
+                state.terminal.send_input(&connection_id, &text)?;
             }
             SendStringStep::PauseOneSecond => {
                 tokio::time::sleep(Duration::from_secs(1)).await;

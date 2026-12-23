@@ -37,7 +37,7 @@ import type {
 
 const FALLBACK_APP_INFO: AppInfo = {
   name: 'Kordexa',
-  version: '0.1.0',
+  version: import.meta.env.VITE_APP_VERSION,
   tagline: 'Connect. Control. Command.',
 };
 

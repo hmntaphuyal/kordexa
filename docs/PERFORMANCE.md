@@ -1,9 +1,9 @@
-# Performance Notes — Kordexa v0.1.0
+# Performance Notes — Kordexa v0.1.0 (Historical Baseline)
 
 All numbers below were measured from the final v0.1.0 artifacts in this checkout on
-2026-12-21. They are real measurements from a single Linux environment, not estimates or
-cross-platform benchmarks. Windows runtime performance was not measured because no Windows
-environment was available.
+2026-12-21 and are retained as a historical baseline. They are real measurements from a single
+Linux environment, not estimates or cross-platform benchmarks; v0.3.0 artifact sizes differ.
+Windows runtime performance was not measured because no Windows environment was available.
 
 ## Measurement environment
 

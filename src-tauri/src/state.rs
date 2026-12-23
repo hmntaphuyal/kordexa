@@ -4,14 +4,14 @@ use crate::credentials::CredentialStore;
 use crate::database::Database;
 use crate::services::KordexaService;
 use crate::sync::SyncReceiverInfo;
-use crate::telnet::{EventSink, TelnetManager};
+use crate::terminal::{EventSink, TerminalManager};
 
 /// Managed Tauri state holding the SQLite database, credential store and
-/// active Telnet connection manager.
+/// native terminal manager.
 pub struct AppState {
     pub service: KordexaService,
-    pub telnet: TelnetManager,
-    pub telnet_sink: EventSink,
+    pub terminal: TerminalManager,
+    pub terminal_sink: EventSink,
     pub sync_receiver: Mutex<SyncReceiverInfo>,
 }
 
@@ -19,13 +19,13 @@ impl AppState {
     pub fn new(
         db: Database,
         credentials: Arc<dyn CredentialStore>,
-        telnet: TelnetManager,
-        telnet_sink: EventSink,
+        terminal: TerminalManager,
+        terminal_sink: EventSink,
     ) -> Self {
         Self {
             service: KordexaService::new(db, credentials),
-            telnet,
-            telnet_sink,
+            terminal,
+            terminal_sink,
             sync_receiver: Mutex::new(SyncReceiverInfo {
                 listening: false,
                 port: None,

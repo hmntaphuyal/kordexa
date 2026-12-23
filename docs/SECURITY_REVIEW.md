@@ -1,4 +1,4 @@
-# Security Review — Kordexa v0.1.0
+# Security Review — Kordexa v0.3.0
 
 Review date: 2026-12-20. Scope: source tree, dependency locks, Tauri configuration/capabilities,
 SQLite and credential handling, Telnet/TACACS/sync code, logging, error handling, filesystem and
@@ -90,9 +90,11 @@ D-Bus serialization; no known exploit advisory is attached.
 
 ## Network handling
 
-- **Telnet** (`src-tauri/src/telnet/`): direct TCP connections only to user-supplied host/port
-  from typed commands; connection IDs validated; bounded output queue/events; clean shutdown on
-  disconnect/window exit. Telnet is plaintext by protocol. The UI keeps a non-blocking warning in
+- **Telnet** (`src-tauri/src/terminal/`, protocol under `src-tauri/src/terminal/protocol/telnet/`):
+  direct TCP connections only to user-supplied host/port from typed commands; terminal IDs
+  validated; ordered input queue; bounded per-session native output retention and events;
+  secret-free session metadata (transient credentials are redacted from debug output); clean
+  shutdown on disconnect/window exit. Telnet is plaintext by protocol. The UI keeps a non-blocking warning in
   the status bar and terminal notice; sessions do not silently claim encryption.
 - **Global Sync transport** (`src-tauri/src/sync/transport.rs`): async TCP JSON-line listener/client
   with 10 s timeout and 32 MiB frame cap, HMAC-bound device auth token, and a background Owner
@@ -179,13 +181,11 @@ D-Bus serialization; no known exploit advisory is attached.
   SHA-256 checksums are integrity checks, not digital signatures.
 - RPM packaging was built and metadata/payload-validated on Debian and in CI on Ubuntu 24.04 with
   normalized `0755`/`0644` root-owned file modes, and the RPM build job runs with read-only
-  permissions. The RPM is published in the refreshed v0.1.0 release assets (`v0.1.0` tag
-  unchanged). The validator prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
+  permissions. The RPM is published in the v0.3.0 release. The validator prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
   only when the extracted payload is complete, avoiding Ubuntu 24.04's `rpm2cpio` status quirk.
-  Native Fedora/RHEL-family runtime testing remains pending. The one-off release-asset refresh ran
-  its build jobs with read-only permissions and limited `contents: write` to the verification/upload
-  job.
-- Builds are unsigned in v0.1.0 and current development builds. Windows SmartScreen and Linux
+  Native Fedora/RHEL-family runtime testing remains pending. Release build jobs run with read-only
+  permissions and limit `contents: write` to the verification/upload job.
+- Builds are unsigned in v0.3.0 and current development builds. Windows SmartScreen and Linux
   package/repository signing (including RPM/GPG signing) are not configured; no signing claim is
   made. Users should verify SHA-256 checksums from the official GitHub Release page before
   running installers.

@@ -148,7 +148,9 @@ export function TerminalView({
       }
       const sendPaste = (text: string) => {
         if (!text) return;
-        callbacksRef.current.onInput(tabInfo.id, text);
+        // Go through xterm's paste pipeline so newline normalization and
+        // bracketed-paste mode work, and onData forwards the full text.
+        terminal.paste(text);
       };
       // Prefer the native OS clipboard so text copied *outside* Kordexa
       // (browser, editor, other apps) always pastes reliably on Linux/Windows/macOS.

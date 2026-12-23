@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Kordexa",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "identifier": "org.kordexa.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Kordexa",
         "width": 1280,
         "height": 800,

@@ -5,10 +5,21 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-23
 
 ### Added
 
+- Gradual migration to a native Rust terminal core (`src-tauri/src/terminal/`):
+  - `TerminalManager` owns terminal lifecycle with unique validated terminal IDs, per-session
+    cancellation, ordered FIFO input routing, duplicate-ID protection, cleanup/leak guards and
+    shutdown for all terminals. `TerminalSession` tracks saved-session IDs, protocol ID, target
+    metadata, state, timestamps and a bounded 1 MiB output buffer while keeping credentials out
+    of session/snapshot structures.
+  - Protocol logic is isolated behind a `TerminalProtocol` trait with the existing Telnet
+    parser/negotiator under `terminal/protocol/telnet/`, keeping future protocol and renderer
+    changes independent of connection lifecycle. Existing `telnet_*` commands and the
+    `telnet:event` channel remain compatible; `terminal_list` and `terminal_read_output` expose
+    secret-free session metadata and bounded output snapshots.
 - Fedora/RHEL-family RPM packaging for x86_64, implemented after the v0.1.0 tag and published in
   the refreshed v0.1.0 release assets on 2026-12-22 (the `v0.1.0` tag is unchanged):
   - Tauri 2 `rpm` bundle target configured in `src-tauri/tauri.conf.json` with Epoch 0, Release 1,
@@ -48,6 +59,26 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Stale application version after installing a new package: the frontend no longer falls back to a
+  hardcoded `0.1.0`. Vite injects the `package.json` version at build time for UI fallbacks while
+  the Rust `app_info` command (`CARGO_PKG_VERSION`) remains authoritative. On Linux and Windows,
+  webview cache and local storage are stored under a version-specific `webview/<version>`
+  directory, so upgrading from an older `.deb` or installer cannot serve a stale cached frontend
+  bundle; SQLite data, backups and keyring credentials remain in the stable app-data directory.
+- Release staging now removes stale installers from older versions in `artifacts/`, and
+  `scripts/build-linux.sh` clears old Linux staging outputs before building while preserving
+  current-version artifacts, preventing old packages or checksums from surviving into a new
+  release.
+- Windows terminal clipboard copy/paste no longer flashes a PowerShell/cmd console window.
+  `clipboard_read_text` and `clipboard_write_text` now use the native Win32 clipboard APIs on
+  Windows instead of spawning `powershell.exe`; selection copy, right-click paste, `Ctrl+Shift+V`
+  and `Shift+Insert` stay in-process and silent.
+- Terminal input ordering and Backspace reliability: `telnet_send_input` is now a synchronous Rust
+  command feeding an unbounded FIFO input queue, preventing concurrent async invocations from
+  reordering fast typing or letting Backspace overtake the character it should erase. Pasted text
+  goes through xterm's paste pipeline, and Backspace (DEL `0x7F`) is translated to Telnet BS
+  (`0x08`) so OLTs/routers erase mistyped characters; long input is preserved and written in full
+  chunks.
 - Global Sync invitation delivery and visibility: the Owner PC now runs a background receiver on
   TCP ports 47120–47139 that accepts HMAC-signed join requests and adds invited devices as pending
   members for approval. The Sync panel adds a visible **Refresh** action and periodic member

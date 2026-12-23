@@ -742,7 +742,7 @@ export default function App() {
     window.location.reload();
   }, [handleCloseTabs]);
 
-  const version = appInfo?.version ?? '0.1.0';
+  const version = appInfo?.version ?? import.meta.env.VITE_APP_VERSION;
 
   return (
     <div className="app-shell">

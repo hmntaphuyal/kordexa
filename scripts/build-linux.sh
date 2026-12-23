@@ -61,6 +61,19 @@ fi
 
 node scripts/check-versions.mjs
 
+# Remove release staging files from older versions (and any Windows installer,
+# which a Linux build never produces) so stale packages cannot survive into the
+# new release while current-version Linux artifacts are preserved across builds.
+if [[ -d "$REPO_ROOT/artifacts" ]]; then
+  version="$(node -p "require('./package.json').version")"
+  rpm_release="$(node -p "require('./src-tauri/tauri.conf.json').bundle.linux.rpm.release || '1'")"
+  find "$REPO_ROOT/artifacts" -mindepth 1 -maxdepth 1 \
+    \( -name 'Kordexa_*.deb' ! -name "Kordexa_${version}_amd64.deb" \
+       -o -name 'Kordexa-*.rpm' ! -name "Kordexa-${version}-${rpm_release}.x86_64.rpm" \
+       -o -name 'Kordexa-Setup-*.exe' -o -name 'SHA256SUMS.txt' \) \
+    -delete
+fi
+
 normalize_rpm_inputs() {
   # Tauri's RPM bundler preserves source permissions. Normalize the packaged
   # inputs so a permissive local umask cannot leak into group-writable files.

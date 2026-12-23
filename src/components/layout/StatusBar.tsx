@@ -11,7 +11,7 @@ interface StatusBarProps {
 }
 
 export function StatusBar({ info, activeTab, terminalSize, onOpenAbout }: StatusBarProps) {
-  const version = info?.version ?? '0.1.0';
+  const version = info?.version ?? import.meta.env.VITE_APP_VERSION;
   const sessionLabel = activeTab
     ? `${activeTab.title} · ${activeTab.host}:${activeTab.port}`
     : 'No active terminal';

@@ -15,11 +15,10 @@ this automatically:
 - `src-tauri/tauri.conf.json` (`version`)
 - Release tag: `v<major>.<minor>.<patch>` (for example `v0.2.0`)
 
-The current project version is **0.1.0**. The `v0.1.0` tag remains unchanged at its original
-commit. The existing v0.1.0 GitHub Release assets were explicitly refreshed once on 2026-12-22
-(by maintainer request) with rebuilt `.deb`, `.rpm`, `.exe` and `SHA256SUMS.txt` assets to include
-the post-tag RPM packaging, RPM validation and Sync copy/delete fixes. Future releases should use
-the normal tagged release automation rather than overwriting existing release assets.
+The current project version is **0.3.0**. The existing historical `v0.1.0` GitHub Release assets
+were explicitly refreshed once on 2026-12-22 (by maintainer request) without moving that tag;
+future releases use the normal tagged release automation rather than overwriting existing release
+assets.
 
 ## Release artifacts and expected names
 
@@ -28,15 +27,15 @@ and RPM release field:
 
 | Platform | Expected filename |
 | --- | --- |
-| Linux x64 — Debian/Ubuntu | `Kordexa_<version>_amd64.deb` (currently `Kordexa_0.1.0_amd64.deb`) |
-| Linux x64 — Fedora/RHEL-family | `Kordexa-<version>-<rpm-release>.x86_64.rpm` (currently `Kordexa-0.1.0-1.x86_64.rpm`) |
+| Linux x64 — Debian/Ubuntu | `Kordexa_<version>_amd64.deb` (currently `Kordexa_0.3.0_amd64.deb`) |
+| Linux x64 — Fedora/RHEL-family | `Kordexa-<version>-<rpm-release>.x86_64.rpm` (currently `Kordexa-0.3.0-1.x86_64.rpm`) |
 | Windows x64 | `Kordexa-Setup-x64.exe` |
 | Checksums | `SHA256SUMS.txt` (contains hashes for the three installers above only) |
 
 Downloads are listed on the repository's
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) and in the
-version-specific release notes. The refreshed v0.1.0 GitHub Release publishes the `.deb`, `.rpm`,
-`.exe` and `SHA256SUMS.txt` assets.
+version-specific release notes. The v0.3.0 GitHub Release publishes the `.deb`, `.rpm`, `.exe` and
+`SHA256SUMS.txt` assets.
 
 ## Pre-release checklist
 
@@ -52,8 +51,8 @@ version-specific release notes. The refreshed v0.1.0 GitHub Release publishes th
    file modes and digests with `bash scripts/validate-rpm.sh`. Native Fedora/RHEL-family install,
    launch, upgrade and removal checks should be performed on clean VMs (Fedora releases providing
    `webkit2gtk4.1` and RHEL/Rocky/AlmaLinux 10 with EPEL 10) before describing the RPM as
-   distribution-verified. If publishing before those runtime checks (as with the refreshed v0.1.0
-   assets), release notes and docs must clearly state that the RPM is built and
+   distribution-verified. If publishing before those runtime checks (as with the v0.3.0
+   release), release notes and docs must clearly state that the RPM is built and
    metadata/payload-validated but not runtime-tested on Fedora/RHEL-family. Record `rpmlint`
    results when available.
 6. Confirm Windows CI/release workflow configuration is unchanged or perform native Windows
@@ -79,9 +78,9 @@ version-specific release notes. The refreshed v0.1.0 GitHub Release publishes th
    tracked (`git status --short`, `git ls-files`).
 10. Only then create and push a new version tag. Do not move or delete an existing tag or
     overwrite published release assets through normal automation. Any explicit maintainer-approved
-    refresh (as performed once for the v0.1.0 installers on 2026-12-22) must leave the tag
-    unchanged, rebuild all expected installers, validate exact assets/checksums, and update docs
-    only after the assets actually exist.
+    historical refresh (such as the one-off v0.1.0 installer refresh on 2026-12-22) must leave
+    the tag unchanged, rebuild all expected installers, validate exact assets/checksums, and
+    update docs only after the assets actually exist.
 
 ## Tagged release automation
 
@@ -123,8 +122,8 @@ version-specific file). Required content:
 - `## Downloads` table with actual release asset links and a
   `https://github.com/hmntaphuyal/kordexa/releases/latest` reference for the version-independent
   latest release; do not link an installer asset until it actually exists in a published release.
-- Debian/Ubuntu command `sudo apt install ./Kordexa_0.1.0_amd64.deb` (versioned to the release).
-- RPM-family command `sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm` (versioned to the release).
+- Debian/Ubuntu command `sudo apt install ./Kordexa_0.3.0_amd64.deb` (versioned to the release).
+- RPM-family command `sudo dnf install ./Kordexa-0.3.0-1.x86_64.rpm` (versioned to the release).
 - Windows installer guidance (`Kordexa-Setup-x64.exe`, per-user NSIS install, WebView2 bootstrapper
   behavior).
 - Explicit statement that builds are unsigned, with no Authenticode, GPG package or repository
@@ -133,9 +132,10 @@ version-specific file). Required content:
   matches the published checksum file, but is **not** a digital signature and does not prove
   publisher identity or that a build was signed.
 
-The v0.1.0 notes record that the RPM and Sync/RPM-validation fixes were added after the
-`v0.1.0` tag through the documented 2026-12-22 release-asset refresh (tag unchanged), and clearly
-state the Fedora/RHEL-family runtime verification boundary.
+The v0.3.0 notes describe the native Rust terminal core, clipboard/input fixes, stale-version
+and cache invalidation fix, and clean release artifact staging. Historical v0.1.0 notes record the
+documented 2026-12-22 release-asset refresh (tag unchanged). All current notes state the
+Fedora/RHEL-family, Windows and macOS runtime verification boundaries.
 
 ## After publishing
 

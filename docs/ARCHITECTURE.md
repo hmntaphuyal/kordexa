@@ -114,7 +114,7 @@ Frontend design decisions:
 | --- | --- |
 | `src-tauri/src/main.rs` | Native entry point |
 | `src-tauri/src/lib.rs` | Tauri builder, SQLite/credential state setup, command registration, fatal startup error reporting |
-| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `data_management`, `telnet`, `tacacs`, `sync` and `app_info` |
+| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `data_management`, `telnet` (compatibility facade for the terminal core), `tacacs`, `sync` and `app_info` |
 | `src-tauri/src/services/mod.rs` | `KordexaService`: validation, database/credential orchestration, credential rotation/rollback and RAII maintenance guard serializing destructive data-management operations |
 | `src-tauri/src/data_management/` | Overview queries, transactional bulk deletes, tombstone/credential cleanup, SQLite online backup export/validation/restore, safety backup/rollback, scoped reset and owned-keyring cleanup reporting |
 | `src-tauri/src/database/` | `Database` connection wrapper, migration runner, typed repositories (`sessions`, `folders`, `settings`) |
@@ -123,12 +123,35 @@ Frontend design decisions:
 | `src-tauri/src/validation.rs` | Input normalization and validation rules shared by all commands |
 | `src-tauri/src/models.rs` | IPC request/response types with redacted `Debug` implementations for secrets |
 | `src-tauri/src/error.rs` | Typed `AppError` serialized as `{ code, message }` |
-| `src-tauri/src/telnet/` | Async Telnet protocol parser/negotiator and connection manager |
+| `src-tauri/src/terminal/` | Native terminal core: centralized `TerminalManager` lifecycle/input routing/bounded output buffering/state events, secret-free `TerminalSession` metadata plus transient credentials, typed state/error/events and input/output modules |
+| `src-tauri/src/terminal/protocol/` | Protocol abstraction (`traits.rs`) and Telnet implementation (`telnet/mod.rs`: incremental parser/negotiator, NAWS/TTYPE, NVT input encoding) |
 | `src-tauri/src/tacacs/` | TACACS Send String parser, button-bar text import parser/transactional importer and command execution helpers |
 | `src-tauri/src/sync/` | Global configuration sync core |
-| `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store and Telnet manager |
+| `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store and native `TerminalManager` |
 | `src-tauri/src/tests.rs`, `src-tauri/src/data_management/tests.rs` | Rust tests for migrations, CRUD, credentials, persistence, rollback, bulk deletion semantics, sync tombstones, backup/restore validation and reset reporting |
 | `src-tauri/capabilities/default.json` | Capability scoped to the `main` window with minimal permissions |
+
+#### Native terminal core
+
+- `src-tauri/src/terminal/` is the incremental Rust migration target for terminal
+  functionality. `TerminalManager` assigns/validates unique terminal IDs (currently also sent as
+  the legacy `connectionId` field), supports multiple independent sessions, routes ordered FIFO
+  input through an unbounded channel, tracks cancellation handles, removes registrations when
+  tasks end (including drop/panic guards), and tears down all sessions on disconnect, restore or
+  reset. One terminal ending does not affect unrelated terminals.
+- `TerminalSession` stores the unique terminal ID, optional saved-session ID, protocol ID,
+  target metadata (`session`/`temporary`, host, port), connection state, timestamps,
+  configuration and a bounded 1 MiB output buffer. Credentials are carried separately in a
+  transient `TerminalCredentials` value consumed by the connection task and always redacted from
+  `Debug` output; they are never fields on session or snapshot structures and never enter events,
+  logs or storage.
+- `terminal/protocol/traits.rs` defines `TerminalProtocol` (`feed`, `encode_input`,
+  `update_window_size`, `protocol_id`). The Telnet parser/negotiator lives under
+  `terminal/protocol/telnet/` behind that trait so future protocols and renderer changes do not
+  require rewriting lifecycle, buffering or event code. `events.rs` retains the existing
+  `telnet:event` channel (base64 output plus state events) while React/xterm.js remains the
+  presentation layer; `terminal_list` and `terminal_read_output` expose secret-free session
+  snapshots and bounded native output snapshots for later frontend/search migration.
 
 #### Storage and migrations
 

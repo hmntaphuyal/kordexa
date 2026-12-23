@@ -2,37 +2,39 @@ use tauri::State;
 
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::telnet::{ConnectRequest, ConnectTarget, TelnetManager};
+use crate::terminal::{
+    ConnectRequest, ConnectTarget, TerminalManager, TerminalOutputSnapshot, TerminalSessionSnapshot,
+};
 
 #[tauri::command]
 pub async fn telnet_connect(
     state: State<'_, AppState>,
     request: ConnectRequest,
 ) -> Result<(), AppError> {
-    TelnetManager::validate_connection_id(&request.connection_id)?;
-    let session_id = match &request.target {
+    TerminalManager::validate_terminal_id(&request.connection_id)?;
+    let saved_session_id = match &request.target {
         ConnectTarget::Session { session_id } => Some(session_id.clone()),
         ConnectTarget::Temporary { .. } => None,
     };
-    let config =
+    let resolved =
         state
             .service
             .resolve_telnet_config(&request.target, request.cols, request.rows)?;
-    state.telnet.start_with_session(
+    state.terminal.start_with_session(
         request.connection_id,
-        session_id,
-        config,
-        state.telnet_sink.clone(),
+        saved_session_id,
+        resolved,
+        state.terminal_sink.clone(),
     )
 }
 
 #[tauri::command]
-pub async fn telnet_send_input(
+pub fn telnet_send_input(
     state: State<'_, AppState>,
     connection_id: String,
     data: String,
 ) -> Result<(), AppError> {
-    state.telnet.send_input(&connection_id, &data).await
+    state.terminal.send_input(&connection_id, &data)
 }
 
 #[tauri::command]
@@ -42,7 +44,7 @@ pub fn telnet_resize(
     cols: u16,
     rows: u16,
 ) -> Result<(), AppError> {
-    state.telnet.resize(&connection_id, cols, rows)
+    state.terminal.resize(&connection_id, cols, rows)
 }
 
 #[tauri::command]
@@ -50,5 +52,20 @@ pub fn telnet_disconnect(
     state: State<'_, AppState>,
     connection_id: String,
 ) -> Result<(), AppError> {
-    state.telnet.disconnect(&connection_id)
+    state.terminal.disconnect(&connection_id)
+}
+
+/// Lists active native terminal sessions without any credentials or secrets.
+#[tauri::command]
+pub fn terminal_list(state: State<'_, AppState>) -> Result<Vec<TerminalSessionSnapshot>, AppError> {
+    Ok(state.terminal.list_sessions())
+}
+
+/// Reads a base64 snapshot of the bounded native output buffer for a terminal.
+#[tauri::command]
+pub fn terminal_read_output(
+    state: State<'_, AppState>,
+    connection_id: String,
+) -> Result<TerminalOutputSnapshot, AppError> {
+    state.terminal.output_snapshot(&connection_id)
 }

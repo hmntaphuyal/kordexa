@@ -19,7 +19,9 @@ use crate::models::{
     AppSettings, AppSettingsPatch, Folder, FolderDeleteResult, FolderInput, Session, SessionInput,
     SetCredentialInput,
 };
-use crate::telnet::{ConnectTarget, TelnetConfig, TelnetManager};
+use crate::terminal::{
+    ConnectTarget, ResolvedTerminalConfig, TerminalConfig, TerminalCredentials, TerminalManager,
+};
 use crate::validation::{
     validate_credential_secret, validate_folder_input, validate_session_input, CredentialChange,
 };
@@ -356,7 +358,7 @@ impl KordexaService {
         target: &ConnectTarget,
         cols: Option<u16>,
         rows: Option<u16>,
-    ) -> Result<TelnetConfig, AppError> {
+    ) -> Result<ResolvedTerminalConfig, AppError> {
         match target {
             ConnectTarget::Session { session_id } => {
                 let session = self
@@ -389,15 +391,20 @@ impl KordexaService {
                     }
                     None => None,
                 };
-                Ok(TelnetConfig {
-                    host: host.to_string(),
-                    port: session.port,
-                    username: session.username.clone(),
-                    password,
-                    terminal_type: session.terminal_type.clone(),
-                    timeout_seconds: session.timeout_seconds,
-                    cols: cols.unwrap_or(80).clamp(1, 1000),
-                    rows: rows.unwrap_or(24).clamp(1, 1000),
+                Ok(ResolvedTerminalConfig {
+                    config: TerminalConfig {
+                        protocol: "telnet".to_string(),
+                        host: host.to_string(),
+                        port: session.port,
+                        terminal_type: session.terminal_type.clone(),
+                        timeout_seconds: session.timeout_seconds,
+                        cols: cols.unwrap_or(80).clamp(1, 1000),
+                        rows: rows.unwrap_or(24).clamp(1, 1000),
+                    },
+                    credentials: TerminalCredentials {
+                        username: session.username.clone(),
+                        password,
+                    },
                 })
             }
             ConnectTarget::Temporary {
@@ -407,7 +414,7 @@ impl KordexaService {
                 password,
                 terminal_type,
                 timeout_seconds,
-            } => TelnetManager::validate_temporary(
+            } => TerminalManager::validate_temporary(
                 host,
                 *port,
                 username.clone(),

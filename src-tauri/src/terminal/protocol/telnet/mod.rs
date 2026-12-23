@@ -1,5 +1,9 @@
 use std::collections::HashSet;
 
+use super::traits::{ProtocolOutput, TerminalProtocol};
+
+pub const TELNET_PROTOCOL_ID: &str = "telnet";
+
 /// Telnet protocol bytes (RFC 854).
 pub const IAC: u8 = 255;
 pub const SB: u8 = 250;
@@ -19,14 +23,6 @@ const TTYPE_IS: u8 = 0;
 const TTYPE_SEND: u8 = 1;
 
 const MAX_SUBNEGOTIATION: usize = 4096;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseOutcome {
-    /// Application data with Telnet negotiation sequences removed.
-    pub output: Vec<u8>,
-    /// Telnet commands/subnegotiations that must be written back to the server.
-    pub responses: Vec<u8>,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ParseState {
@@ -69,7 +65,8 @@ impl TelnetProtocol {
         }
     }
 
-    pub fn feed(&mut self, input: &[u8]) -> ParseOutcome {
+    /// Parses remote bytes and returns terminal output plus negotiation frames.
+    pub fn feed(&mut self, input: &[u8]) -> ProtocolOutput {
         let mut output = Vec::new();
         let mut responses = Vec::new();
 
@@ -136,7 +133,7 @@ impl TelnetProtocol {
             }
         }
 
-        ParseOutcome { output, responses }
+        ProtocolOutput { output, responses }
     }
 
     /// Updates the negotiated NAWS window size. Returns a NAWS frame when the
@@ -223,6 +220,24 @@ impl TelnetProtocol {
     }
 }
 
+impl TerminalProtocol for TelnetProtocol {
+    fn protocol_id(&self) -> &'static str {
+        TELNET_PROTOCOL_ID
+    }
+
+    fn feed(&mut self, input: &[u8]) -> ProtocolOutput {
+        TelnetProtocol::feed(self, input)
+    }
+
+    fn encode_input(&self, input: &str) -> Vec<u8> {
+        encode_input(input)
+    }
+
+    fn update_window_size(&mut self, cols: u16, rows: u16) -> Option<Vec<u8>> {
+        TelnetProtocol::update_window_size(self, cols, rows)
+    }
+}
+
 fn supports_local_option(option: u8) -> bool {
     matches!(option, OPT_SUPPRESS_GO_AHEAD | OPT_TERMINAL_TYPE | OPT_NAWS)
 }
@@ -263,8 +278,10 @@ fn sanitize_terminal_type(value: &str) -> String {
 
 /// Encodes typed terminal input for NVT transmission.
 ///
-/// Bare carriage returns and line feeds become CR LF, and 0xFF is escaped as
-/// IAC IAC. No logging or echoing happens here so passwords never enter logs.
+/// Bare carriage returns and line feeds become CR LF, DEL (`0x7F`, the key
+/// xterm.js emits for Backspace) becomes Telnet Backspace (`0x08`) which OLTs
+/// and routers recognize for erasing characters, and 0xFF is escaped as IAC
+/// IAC. No logging or echoing happens here so passwords never enter logs.
 pub fn encode_input(input: &str) -> Vec<u8> {
     let bytes = input.as_bytes();
     let mut encoded = Vec::with_capacity(bytes.len() + 8);
@@ -283,6 +300,10 @@ pub fn encode_input(input: &str) -> Vec<u8> {
             }
             b'\n' => {
                 encoded.extend_from_slice(b"\r\n");
+                index += 1;
+            }
+            b'\x7f' => {
+                encoded.push(0x08);
                 index += 1;
             }
             IAC => {
@@ -391,6 +412,29 @@ mod tests {
         assert_eq!(encode_input("a\nb\r\nc"), b"a\r\nb\r\nc");
         assert_eq!(encode_input("x\u{ff}"), "x\u{ff}".as_bytes());
         assert_eq!(encode_input("\u{1b}[A"), b"\x1b[A");
+    }
+
+    #[test]
+    fn encodes_backspace_as_telnet_bs_and_preserves_long_input() {
+        // xterm.js sends DEL (0x7f) for Backspace; Telnet devices expect BS.
+        assert_eq!(encode_input("show ver\x7f"), b"show ver\x08");
+        assert_eq!(encode_input("\x7f\x7f\x08"), b"\x08\x08\x08");
+
+        let long_command = format!("interface {}\r", "gpon-onu_1/1/1:".repeat(512));
+        let encoded = encode_input(&long_command);
+        assert_eq!(encoded.len(), long_command.len() + 1);
+        assert!(encoded.starts_with(b"interface gpon-onu_1/1/1:"));
+        assert!(encoded.ends_with(b"\r\n"));
+    }
+
+    #[test]
+    fn trait_implementation_forwards_protocol_behavior() {
+        let mut protocol = TelnetProtocol::new("vt100", 80, 24);
+        assert_eq!(protocol.protocol_id(), "telnet");
+        assert_eq!(protocol.encode_input("ls\r"), b"ls\r\n");
+        let outcome = TerminalProtocol::feed(&mut protocol, &[IAC, DO, OPT_NAWS]);
+        assert!(outcome.responses.starts_with(&[IAC, WILL, OPT_NAWS]));
+        assert!(TerminalProtocol::update_window_size(&mut protocol, 100, 30).is_some());
     }
 
     #[test]

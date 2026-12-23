@@ -97,7 +97,7 @@ pub async fn data_management_restore_backup(
     let path = PathBuf::from(&input.path);
     state
         .service
-        .restore_data_backup_with(&path, input.confirmed, || state.telnet.shutdown_all())
+        .restore_data_backup_with(&path, input.confirmed, || state.terminal.shutdown_all())
 }
 
 #[tauri::command]
@@ -106,7 +106,7 @@ pub async fn data_management_delete_all_sessions(
 ) -> Result<BulkOperationResult, AppError> {
     let result = state.service.delete_all_sessions_bulk()?;
     state
-        .telnet
+        .terminal
         .disconnect_sessions(result.deleted_session_ids.iter().map(String::as_str));
     Ok(result)
 }
@@ -131,7 +131,7 @@ pub async fn data_management_clear_sessions_and_folders(
 ) -> Result<BulkOperationResult, AppError> {
     let result = state.service.clear_sessions_and_folders_bulk()?;
     state
-        .telnet
+        .terminal
         .disconnect_sessions(result.deleted_session_ids.iter().map(String::as_str));
     Ok(result)
 }
@@ -144,7 +144,7 @@ pub async fn data_management_reset_application_data(
 ) -> Result<ResetResult, AppError> {
     let mut result = state
         .service
-        .reset_application_data_with(&input, || state.telnet.shutdown_all())?;
+        .reset_application_data_with(&input, || state.terminal.shutdown_all())?;
     let webview_cleared = match app.get_webview_window("main") {
         Some(window) => window.clear_all_browsing_data().is_ok(),
         None => false,

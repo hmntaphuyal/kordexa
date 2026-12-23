@@ -8,10 +8,10 @@ backend. Builds are reproducible from the committed `package-lock.json` and
 
 | Host | Release output | Status |
 | --- | --- | --- |
-| Ubuntu/Debian x64 | `Kordexa_0.1.0_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.1.0 release |
-| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.1.0-1.x86_64.rpm` | Published in the refreshed v0.1.0 release assets; built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
-| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; the refreshed v0.1.0 release includes the Windows installer, but it has not been installed or runtime-tested on Windows |
-| macOS | Source only | Not packaged or tested for v0.1.0 |
+| Ubuntu/Debian x64 | `Kordexa_0.3.0_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.3.0 release |
+| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.3.0-1.x86_64.rpm` | Published in the v0.3.0 release; built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
+| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; the v0.3.0 release includes the Windows installer, but it has not been installed or runtime-tested on Windows |
+| macOS | Source only | Not packaged or tested for v0.3.0 |
 
 ## Prerequisites
 
@@ -52,7 +52,7 @@ frontend build above is useful when validating the frontend independently.
 | Command | Purpose |
 | --- | --- |
 | `node scripts/check-versions.mjs` | Verifies `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json` versions agree |
-| `node scripts/check-versions.mjs --tag v0.1.0` | Also verifies a release tag matches the project version |
+| `node scripts/check-versions.mjs --tag v0.3.0` | Also verifies a release tag matches the project version |
 | `./scripts/verify.sh` | Runs version check, lint, typecheck, production frontend build, `cargo fmt --check`, clippy and Rust tests |
 | `./scripts/build-linux.sh [deb\|rpm\|all] [--skip-install]` | Runs `npm ci` (unless skipped), verifies versions and builds/stages the selected Linux package(s); default is `deb` |
 | `bash scripts/validate-rpm.sh [path]` | Validates an RPM's metadata, exact payload, runtime dependencies, file modes/ownership, desktop entry, license/notices and internal digests using rpm query tools with a temporary rpmdb; runs `rpmlint` when available |
@@ -68,14 +68,14 @@ Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored 
 
 | Platform | Public filename | Tauri bundle source |
 | --- | --- | --- |
-| Linux x64 (Debian/Ubuntu) | `Kordexa_0.1.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
-| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.1.0-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
+| Linux x64 (Debian/Ubuntu) | `Kordexa_0.3.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
+| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.3.0-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
 | Windows x64 | `Kordexa-Setup-x64.exe` | `src-tauri/target/release/bundle/nsis/` |
 
 The staging script verifies that Tauri's generated `.deb`, `.rpm` and NSIS filenames exactly
 match the expected public names (the Windows workflow copies Tauri's
-`Kordexa_0.1.0_x64-setup.exe` to `Kordexa-Setup-x64.exe`). The RPM is built and validated by the
-current Linux build/RPM jobs and is published in the refreshed v0.1.0 release; see
+`Kordexa_0.3.0_x64-setup.exe` to `Kordexa-Setup-x64.exe`). The RPM is built and validated by the
+current Linux build/RPM jobs and is published in the v0.3.0 release; see
 [RPM_PACKAGING.md](RPM_PACKAGING.md). `SHA256SUMS.txt` covers only the actual expected installers
 for the current version and fails if an expected installer is missing.
 
@@ -105,7 +105,7 @@ An experimental Linux-to-Windows path was investigated using:
 
 Local result: using LLVM 19, `cargo-xwin` 0.25.0, NSIS 3.11 (`makensis`) and Tauri 2's NSIS
 bundler, the cross-build produced a valid PE32 NSIS installer
-(`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.1.0_x64-setup.exe`,
+(`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.3.0_x64-setup.exe`,
 staged as `artifacts/Kordexa-Setup-x64.exe`). It was structurally inspected (`file`, `7z`) but
 **not installed or executed on Windows**. Cross-compilation does not replace native Windows
 install/uninstall and runtime testing, so it is not used for published Windows releases. See

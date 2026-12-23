@@ -2,16 +2,16 @@
 
 ## Download and Install
 
-The current published release is **v0.1.0**. Use the version-independent
+The current published release is **v0.3.0**. Use the version-independent
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) to find the newest
 release, and download assets only from the official GitHub Release.
 
 | Platform | Download | Install / notes |
 | --- | --- | --- |
-| Linux x64 — Debian/Ubuntu | [`Kordexa_0.1.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa_0.1.0_amd64.deb) | `sudo apt install ./Kordexa_0.1.0_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.1.0-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa-0.1.0-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.1.0-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
-| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.1.0/SHA256SUMS.txt) | Verify downloaded files before installing |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/Kordexa_0.3.0_amd64.deb) | `sudo apt install ./Kordexa_0.3.0_amd64.deb` |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.0-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/Kordexa-0.3.0-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.3.0-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.0/SHA256SUMS.txt) | Verify downloaded files before installing |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Verify downloads and signing status
