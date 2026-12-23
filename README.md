@@ -10,21 +10,22 @@ Kordexa is licensed under the [Apache License 2.0](LICENSE).
 
 ## Project status
 
-Kordexa is at **v0.3.1 (pre-1.0)**. This maintenance release fixes TACACS Send String newline
-playback—escaped `\n` now sends as separate Enter keypresses—and makes imported TACACS Send
-Strings visible and editable in **Edit TACACS**. It builds on v0.3.0's native Rust terminal core,
-silent Windows clipboard integration, reliable terminal input ordering and Backspace handling,
-and stale-version cache fix. The Linux `.deb` and `.rpm` packages are built and validated locally
-and in CI; the Windows NSIS installer is built on the native Windows GitHub Actions runner. The
-RPM has not yet been installed or runtime-tested on a Fedora/RHEL-family system, and the Windows
-installer has not yet been installed or runtime-tested on Windows. See the platform status below,
-[docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and [docs/ROADMAP.md](docs/ROADMAP.md) for the
-exact verification boundary.
+Kordexa is at **v0.3.2 (pre-1.0)**. This maintenance release fixes TACACS import of
+double-escaped Send Strings such as `enable\\n<password>\\n`: imported escapes are normalized
+to `\n` and both forms play back as separate Enter keypresses. It builds on v0.3.1's TACACS
+Send String newline playback and Edit TACACS visibility fixes, plus v0.3.0's native Rust terminal
+core, silent Windows clipboard integration, reliable terminal input ordering and Backspace
+handling, and stale-version cache fix. The Linux `.deb` and `.rpm` packages are built and
+validated locally and in CI; the Windows NSIS installer is built on the native Windows GitHub
+Actions runner. The RPM has not yet been installed or runtime-tested on a Fedora/RHEL-family
+system, and the Windows installer has not yet been installed or runtime-tested on Windows. See
+the platform status below, [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and
+[docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
 
 | Platform | Packaging | Verification / publication status |
 | --- | --- | --- |
-| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built locally, package metadata inspected, release binary launched under Xvfb and smoke-tested**; published in the v0.3.1 release; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
-| Linux x64 (Fedora/RHEL-family) | `.rpm` (Tauri bundle) | **Published in the v0.3.1 release**; built with Tauri's Rust RPM bundler and metadata/payload-validated in CI on Ubuntu 24.04 and locally on Debian; **not runtime-tested on Fedora/RHEL-family**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
+| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built locally, package metadata inspected, release binary launched under Xvfb and smoke-tested**; published in the v0.3.2 release; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
+| Linux x64 (Fedora/RHEL-family) | `.rpm` (Tauri bundle) | **Published in the v0.3.2 release**; built with Tauri's Rust RPM bundler and metadata/payload-validated in CI on Ubuntu 24.04 and locally on Debian; **not runtime-tested on Fedora/RHEL-family**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
 | Windows x64 | NSIS `Kordexa-Setup-x64.exe` | Built on the native Windows GitHub Actions runner; **not installed or runtime-tested on Windows**. Native Windows install/uninstall/runtime verification remains pending |
 | macOS | Source build only (no release package) | Not packaged or tested |
 
@@ -100,7 +101,7 @@ exact verification boundary.
   an end-user workflow. The transport is currently plaintext TCP and uses symmetric HMAC-SHA256
   signing; do not expose it to untrusted networks.
 
-### Planned or experimental (not part of the v0.3.1 feature guarantee)
+### Planned or experimental (not part of the v0.3.2 feature guarantee)
 
 - SSH, serial and additional protocols behind the session abstraction.
 - Backend-captured terminal history and cross-session universal search; regex search and
@@ -108,7 +109,7 @@ exact verification boundary.
 - Automatic LAN/Internet sync discovery, NAT traversal, relays, TLS 1.3 transport, Ed25519
   per-device signatures and VPN integration.
 - Signed Windows/macOS release packaging and automatic updates (updater artifacts are
-  intentionally disabled in v0.3.1).
+  intentionally disabled in v0.3.2).
 - Native Fedora/RHEL-family runtime validation of the published RPM package (see
   [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md)).
 
@@ -120,25 +121,25 @@ customer names, private addresses or confidential device information.
 
 ## Downloads and installation
 
-The v0.3.1 GitHub Release contains the Debian package, Fedora/RHEL-family RPM, Windows NSIS
+The v0.3.2 GitHub Release contains the Debian package, Fedora/RHEL-family RPM, Windows NSIS
 installer and SHA-256 checksums. Use the version-independent [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest)
 to find the current release.
 
 | Platform | Download | Notes |
 | --- | --- | --- |
-| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.1_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa_0.3.1_amd64.deb) | Published v0.3.1 asset; `sudo apt install ./Kordexa_0.3.1_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.1-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa-0.3.1-1.x86_64.rpm) | Published v0.3.1 asset; `sudo dnf install ./Kordexa-0.3.1-1.x86_64.rpm`; built and metadata/payload-validated, not yet runtime-tested on Fedora/RHEL-family |
-| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa-Setup-x64.exe) | Published v0.3.1 NSIS per-user installer built on native Windows CI; not runtime-tested on Windows |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/SHA256SUMS.txt) | Covers the actual v0.3.1 release assets only |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.2_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa_0.3.2_amd64.deb) | Published v0.3.2 asset; `sudo apt install ./Kordexa_0.3.2_amd64.deb` |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.2-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-0.3.2-1.x86_64.rpm) | Published v0.3.2 asset; `sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm`; built and metadata/payload-validated, not yet runtime-tested on Fedora/RHEL-family |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-Setup-x64.exe) | Published v0.3.2 NSIS per-user installer built on native Windows CI; not runtime-tested on Windows |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/SHA256SUMS.txt) | Covers the actual v0.3.2 release assets only |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Linux (Debian/Ubuntu x64)
 
-Download `Kordexa_0.3.1_amd64.deb` and `SHA256SUMS.txt` from the v0.3.1 release:
+Download `Kordexa_0.3.2_amd64.deb` and `SHA256SUMS.txt` from the v0.3.2 release:
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
-sudo apt install ./Kordexa_0.3.1_amd64.deb
+sudo apt install ./Kordexa_0.3.2_amd64.deb
 kordexa
 ```
 
@@ -157,14 +158,14 @@ WebView2 is missing, the installer downloads the official bootstrapper and requi
 connection. Uninstall from **Settings → Apps → Kordexa** or **Apps & Features**.
 
 Native Windows builds are produced by the Windows GitHub Actions workflow and the published
-`Kordexa-Setup-x64.exe` in the v0.3.1 release is built on that runner. The installer has not
+`Kordexa-Setup-x64.exe` in the v0.3.2 release is built on that runner. The installer has not
 been installed or executed on Windows; run native Windows install/uninstall/runtime checks before
 treating Windows as fully verified. See [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) for build
 and verification details.
 
 ### Linux RPM (Fedora/RHEL-family x64)
 
-The v0.3.1 release publishes `Kordexa-0.3.1-1.x86_64.rpm`, built with Tauri's Rust RPM bundler in
+The v0.3.2 release publishes `Kordexa-0.3.2-1.x86_64.rpm`, built with Tauri's Rust RPM bundler in
 CI on Ubuntu 24.04 without requiring `rpmbuild` or Fedora/RHEL tooling. Its metadata, payload,
 dependencies, file modes and digests have been validated in CI and on Debian, but native
 Fedora/RHEL-family runtime testing (install, launch, upgrade and removal) is still pending. The
@@ -173,7 +174,7 @@ Fedora 44/45) and RHEL/Rocky/AlmaLinux 10 with EPEL 10 enabled.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
-sudo dnf install ./Kordexa-0.3.1-1.x86_64.rpm
+sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm
 kordexa
 ```
 

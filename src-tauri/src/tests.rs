@@ -981,6 +981,41 @@ fn tacacs_button_file_import_uses_keyring_and_skips_existing_labels() {
 }
 
 #[test]
+fn tacacs_double_escaped_import_is_normalized_before_keyring_storage() {
+    use crate::tacacs::button_file::{import_tacacs_credentials, parse_tacacs_button_file};
+    use crate::tacacs::list_tacacs_credentials;
+
+    let (service, store) = memory_service();
+    let content = "Z:\"Default\"=1\n SEND,enable\\\\nwsn@#$0lt$#@\\\\n,Double,,,0,0,\n";
+    let parsed = parse_tacacs_button_file(content, None).expect("file should parse");
+    let result = service
+        .with_db_and_credentials(|connection, credentials| {
+            import_tacacs_credentials(connection, credentials, &parsed)
+        })
+        .expect("import should succeed");
+    assert_eq!(result.imported, 1);
+
+    assert!(store
+        .snapshot()
+        .values()
+        .any(|value| value == "enable\\nwsn@#$0lt$#@\\n"));
+    assert!(!store
+        .snapshot()
+        .values()
+        .any(|value| value.contains("\\\\n")));
+
+    let entries = service
+        .with_db_and_credentials(|connection, _| list_tacacs_credentials(connection))
+        .expect("entries should list");
+    let edit_secret = service
+        .with_db_and_credentials(|connection, credentials| {
+            crate::tacacs::get_tacacs_send_string(connection, credentials, &entries[0].id)
+        })
+        .expect("edit lookup should succeed");
+    assert_eq!(edit_secret.as_deref(), Some("enable\\nwsn@#$0lt$#@\\n"));
+}
+
+#[test]
 fn tacacs_button_file_import_fails_cleanly_without_keyring_or_rows() {
     use crate::tacacs::button_file::{import_tacacs_credentials, parse_tacacs_button_file};
     use crate::tacacs::list_tacacs_credentials;

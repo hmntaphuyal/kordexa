@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::credentials::CredentialStore;
 use crate::error::AppError;
+use crate::tacacs::send_string::normalize_double_escaped;
 use crate::tacacs::{list_tacacs_credentials, validate_label, validate_password};
 use crate::validation::MAX_NAME_CHARS;
 
@@ -246,7 +247,10 @@ pub fn parse_tacacs_button_file(
                 }
             };
 
-            let secret = fields.first().cloned().unwrap_or_default();
+            let secret = fields
+                .first()
+                .map(|value| normalize_double_escaped(value))
+                .unwrap_or_default();
             if secret.is_empty() {
                 warnings.push(format!("Line {line_no}: empty send string; entry skipped."));
                 skipped += 1;
@@ -495,6 +499,27 @@ mod tests {
         assert!(!serialized.contains("fixture-secret"));
         assert_eq!(preview.entries.len(), 4);
         assert!(preview.entries.iter().all(|entry| entry.has_secret));
+    }
+
+    #[test]
+    fn normalizes_double_escaped_import_send_strings() {
+        let content = concat!(
+            "Z:\"Default\"=1\n",
+            " SEND,enable\\\\nwsn@#$0lt$#@\\\\n,Double,,,0,0,\n",
+        );
+        let parsed = parse_tacacs_button_file(content, None).expect("content should parse");
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].name, "Double");
+        assert_eq!(parsed.entries[0].secret, r"enable\nwsn@#$0lt$#@\n");
+        assert_eq!(
+            crate::tacacs::send_string::parse_send_string(&parsed.entries[0].secret, None),
+            vec![
+                crate::tacacs::send_string::SendStringStep::Text("enable".to_string()),
+                crate::tacacs::send_string::SendStringStep::Enter,
+                crate::tacacs::send_string::SendStringStep::Text("wsn@#$0lt$#@".to_string()),
+                crate::tacacs::send_string::SendStringStep::Enter,
+            ]
+        );
     }
 
     #[test]

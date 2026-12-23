@@ -253,9 +253,12 @@ Frontend design decisions:
 - `set_session_credential` and `delete_session_credential` are also exposed as explicit typed
   commands, alongside optional `password` / `clearCredential` fields on session create/update.
 - TACACS button-bar text imports parse `Z:"Section"` headers and `SEND,` CSV entries in Rust.
-  Preview responses contain only labels, button bars, colours and `hasSecret`; send strings are
-  written to the OS keyring before a transactional SQLite insert, cleaned up on failure, and
-  skipped with non-secret warnings when a label already exists. The explicit
+  Double-escaped Send String sequences from imported files (such as `\\n` for newline/Enter) are
+  normalized to canonical single escapes before storage, and the Send String parser also accepts
+  both forms for previously imported entries. Preview responses contain only labels, button bars,
+  colours and `hasSecret`; send strings are written to the OS keyring before a transactional
+  SQLite insert, cleaned up on failure, and skipped with non-secret warnings when a label already
+  exists. The explicit
   `get_tacacs_send_string` command loads a stored Send String only when the Edit TACACS dialog is
   opened; list, preview, sync and export responses never contain Send String values.
 

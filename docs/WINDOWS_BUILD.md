@@ -1,6 +1,6 @@
 # Windows Build and NSIS Installer
 
-Kordexa v0.3.1 ships an x64 Windows installer built with Microsoft's MSVC toolchain and Tauri 2's
+Kordexa v0.3.2 ships an x64 Windows installer built with Microsoft's MSVC toolchain and Tauri 2's
 NSIS bundler.
 
 ## Native Windows prerequisites
@@ -36,7 +36,7 @@ node scripts/stage-artifacts.mjs windows
 
 Outputs:
 
-- Tauri bundle: `src-tauri\target\release\bundle\nsis\Kordexa_0.3.1_x64-setup.exe`
+- Tauri bundle: `src-tauri\target\release\bundle\nsis\Kordexa_0.3.2_x64-setup.exe`
 - Public staged artifact: `artifacts\Kordexa-Setup-x64.exe`
 - Checksum file: `artifacts\SHA256SUMS.txt`
 
@@ -47,7 +47,7 @@ The staging script copies Tauri's versioned installer to the stable release file
 
 - Installer: NSIS `.exe`, x64 application target (`x86_64-pc-windows-msvc`)
 - Product name: `Kordexa`
-- Version: `0.3.1` (verified against `package.json`, Cargo metadata and lockfiles)
+- Version: `0.3.2` (verified against `package.json`, Cargo metadata and lockfiles)
 - Install mode: `currentUser` (per-user install, no administrator prompt by default)
 - Languages: English; language selector disabled
 - Compression: LZMA
@@ -98,7 +98,7 @@ builds only the NSIS bundle, stages `Kordexa-Setup-x64.exe`, validates its gener
 `SHA256SUMS.txt` entry and uploads it as a workflow artifact. The tagged release workflow calls
 it, verifies all three installers are present (`.deb`, `.rpm`, `.exe`), regenerates/verifies
 `SHA256SUMS.txt` for those actual artifacts, and publishes the staged installer together with the
-Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. The v0.3.1 release includes the RPM and Windows installer. The published Windows installer has
+Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. The v0.3.2 release includes the RPM and Windows installer. The published Windows installer has
 not been installed or runtime-tested on Windows; run the checklist
 below on a native Windows machine or VM before describing Windows as verified.
 
@@ -133,7 +133,7 @@ npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis \
 ```
 
 Local result: Tauri reported `Finished 1 bundle` and produced
-`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.3.1_x64-setup.exe`
+`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.3.2_x64-setup.exe`
 (3.50 MiB), staged as `artifacts/Kordexa-Setup-x64.exe`. `file` identifies it as a PE32
 executable (NSIS self-extracting archive), and `7z l` lists the installer payload (`kordexa.exe`
 plus NSIS plugins). The link step emitted LNK4099 warnings because the downloaded CRT libraries

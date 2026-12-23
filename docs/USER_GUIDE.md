@@ -2,16 +2,16 @@
 
 ## Download and Install
 
-The current published release is **v0.3.1**. Use the version-independent
+The current published release is **v0.3.2**. Use the version-independent
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) to find the newest
 release, and download assets only from the official GitHub Release.
 
 | Platform | Download | Install / notes |
 | --- | --- | --- |
-| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.1_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa_0.3.1_amd64.deb) | `sudo apt install ./Kordexa_0.3.1_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.1-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa-0.3.1-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.3.1-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
-| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.1/SHA256SUMS.txt) | Verify downloaded files before installing |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.2_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa_0.3.2_amd64.deb) | `sudo apt install ./Kordexa_0.3.2_amd64.deb` |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.2-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-0.3.2-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/SHA256SUMS.txt) | Verify downloaded files before installing |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Verify downloads and signing status
@@ -181,6 +181,10 @@ drag-and-drop, or pasted contents. Files may contain section headers such as `Z:
 ```text
  SEND,<username>\n<password>\n,ROUTER-LOGIN,,,0,0,
 ```
+
+Send strings with double-escaped newlines (for example `enable\\n<password>\\n` copied from
+some button-bar files) are accepted and normalized to the canonical `enable\n<password>\n`
+form, so both forms play back as separate Enter keypresses.
 
 Preview lists each button's label, button bar and colour without ever displaying the send string.
 Importing stores send strings only in the OS keyring; lists, previews, exports and logs remain

@@ -1,4 +1,4 @@
-# Security Review — Kordexa v0.3.1
+# Security Review — Kordexa v0.3.2
 
 Review date: 2026-12-20. Scope: source tree, dependency locks, Tauri configuration/capabilities,
 SQLite and credential handling, Telnet/TACACS/sync code, logging, error handling, filesystem and
@@ -120,6 +120,8 @@ D-Bus serialization; no known exploit advisory is attached.
 - SQLite stores only opaque credential references (`session:<id>:<uuid>` / TACACS entry refs) and
   booleans such as `hasCredential`; references are skipped during serialization. TACACS import
   previews contain only label/button bar/colour/hasSecret and never send-string content.
+  Double-escaped Send String imports are normalized in Rust before keyring storage; normalization
+  still operates on secret values before they reach keyring only.
   `get_tacacs_send_string` returns a stored Send String only from the OS keyring for the explicit
   Edit TACACS dialog request; list, export and sync payloads remain secret-free.
 - Credential rotation writes the new secret, updates SQLite and deletes the old secret; failures
@@ -183,11 +185,11 @@ D-Bus serialization; no known exploit advisory is attached.
   SHA-256 checksums are integrity checks, not digital signatures.
 - RPM packaging was built and metadata/payload-validated on Debian and in CI on Ubuntu 24.04 with
   normalized `0755`/`0644` root-owned file modes, and the RPM build job runs with read-only
-  permissions. The RPM is published in the v0.3.1 release. The validator prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
+  permissions. The RPM is published in the v0.3.2 release. The validator prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
   only when the extracted payload is complete, avoiding Ubuntu 24.04's `rpm2cpio` status quirk.
   Native Fedora/RHEL-family runtime testing remains pending. Release build jobs run with read-only
   permissions and limit `contents: write` to the verification/upload job.
-- Builds are unsigned in v0.3.1 and current development builds. Windows SmartScreen and Linux
+- Builds are unsigned in v0.3.2 and current development builds. Windows SmartScreen and Linux
   package/repository signing (including RPM/GPG signing) are not configured; no signing claim is
   made. Users should verify SHA-256 checksums from the official GitHub Release page before
   running installers.

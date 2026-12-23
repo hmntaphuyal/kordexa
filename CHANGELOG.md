@@ -5,6 +5,17 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-23
+
+### Fixed
+
+- TACACS import of double-escaped Send Strings: button-bar files that encode newlines as `\\n`
+  (for example `enable\\n<password>\\n`) are now accepted and normalized to canonical `\n`
+  escapes before keyring storage. Both single- and double-escaped forms also parse into separate
+  Enter steps at execution time, so previously imported entries work without re-importing.
+- Added parser and import regression tests covering double-escaped newlines, CRLF coalescing,
+  double-escaped tab pause/clipboard escapes and canonicalized Edit TACACS retrieval storage.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed

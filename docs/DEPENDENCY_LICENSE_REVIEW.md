@@ -94,7 +94,7 @@ found.
 On Linux, GTK 3, WebKitGTK, JavaScriptCoreGTK and libsoup 3 are dynamic system libraries supplied
 by the distribution (LGPL-2.1+ / BSD-style) and are not bundled in the repository, `.deb` or `.rpm`
 payload's application code. The `.deb` declares runtime package dependencies on
-`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging is published in the v0.3.1 release using
+`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging is published in the v0.3.2 release using
 the same dependency graph; the RPM declares
 runtime package dependencies on `webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`,
 `glib2`, `gdk-pixbuf2`, `cairo`, `dbus-libs`, `libgcc` and `glibc`. No additional bundled

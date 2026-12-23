@@ -32,7 +32,7 @@ See [WINDOWS_BUILD.md](WINDOWS_BUILD.md) for native installer build and verifica
 - Xcode Command Line Tools
 - Rust stable
 
-macOS source builds are not packaged or tested for v0.3.1.
+macOS source builds are not packaged or tested for v0.3.2.
 
 ## Install and run
 
@@ -72,7 +72,7 @@ node scripts/stage-artifacts.mjs rpm    # or deb/linux/windows/exe
 node scripts/checksums.mjs artifacts --strict
 ```
 
-RPM packaging is published in the v0.3.1 release; the RPM can be built and validated on
+RPM packaging is published in the v0.3.2 release; the RPM can be built and validated on
 Debian/Ubuntu without Fedora/RHEL tooling, but native Fedora/RHEL-family runtime testing is still
 pending. See
 [RPM_PACKAGING.md](RPM_PACKAGING.md).
