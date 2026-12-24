@@ -5,6 +5,17 @@ function readToken(styles: CSSStyleDeclaration, token: string, fallback: string)
   return value || fallback;
 }
 
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+function readHexToken(
+  styles: CSSStyleDeclaration,
+  token: string,
+  fallback: string,
+): string {
+  const value = readToken(styles, token, fallback);
+  return HEX_COLOR.test(value) ? value : fallback;
+}
+
 export interface SearchDecorationColors {
   matchBackground: string;
   matchBorder: string;
@@ -12,6 +23,19 @@ export interface SearchDecorationColors {
   activeMatchBackground: string;
   activeMatchBorder: string;
   activeMatchColorOverviewRuler: string;
+}
+
+/** Semantic terminal colours derived from the active CSS theme. */
+export interface SemanticColors {
+  interface: string;
+  address: string;
+  mac: string;
+  protocol: string;
+  up: string;
+  down: string;
+  warning: string;
+  error: string;
+  speed: string;
 }
 
 /**
@@ -25,12 +49,37 @@ export function readSearchDecorations(
   const token = (name: string, fallback: string) => readToken(styles, name, fallback);
 
   return {
-    matchBackground: token('--search-match-bg', '#174d40'),
-    matchBorder: token('--search-match-border', '#2f8f76'),
-    matchOverviewRuler: token('--search-match-overview', '#2f8f76'),
-    activeMatchBackground: token('--search-active-match-bg', '#0f7a63'),
+    matchBackground: token('--search-match-bg', '#143c34'),
+    matchBorder: token('--search-match-border', '#1f7a66'),
+    matchOverviewRuler: token('--search-match-overview', '#1f7a66'),
+    activeMatchBackground: token('--search-active-match-bg', '#0e6b59'),
     activeMatchBorder: token('--search-active-match-border', '#00d6a3'),
     activeMatchColorOverviewRuler: token('--search-active-match-overview', '#00d6a3'),
+  };
+}
+
+/**
+ * Reads strictly #RRGGBB semantic colours for xterm decorations. Invalid or
+ * non-hex theme values fall back to the Kordexa Dark palette so decorations
+ * can never break terminal rendering.
+ */
+export function readSemanticColors(
+  root: HTMLElement = document.documentElement,
+): SemanticColors {
+  const styles = getComputedStyle(root);
+  const token = (name: string, fallback: string) =>
+    readHexToken(styles, name, fallback);
+
+  return {
+    interface: token('--semantic-interface', '#5ad9e6'),
+    address: token('--semantic-address', '#7bbcff'),
+    mac: token('--semantic-mac', '#d68cff'),
+    protocol: token('--semantic-protocol', '#f2c14e'),
+    up: token('--semantic-up', '#3ee6bd'),
+    down: token('--semantic-down', '#ff8f8f'),
+    warning: token('--semantic-warning', '#ffd978'),
+    error: token('--semantic-error', '#ff8f8f'),
+    speed: token('--semantic-speed', '#b9a7ff'),
   };
 }
 
@@ -43,10 +92,10 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
   const token = (name: string, fallback: string) => readToken(styles, name, fallback);
 
   return {
-    background: token('--terminal-bg', '#000000'),
-    foreground: token('--terminal-fg', '#dbe7e3'),
+    background: token('--terminal-bg', '#0b0f0e'),
+    foreground: token('--terminal-fg', '#d7e2df'),
     cursor: token('--terminal-cursor', '#00d6a3'),
-    cursorAccent: token('--terminal-cursor-accent', '#000000'),
+    cursorAccent: token('--terminal-cursor-accent', '#0b0f0e'),
     selectionBackground: token('--terminal-selection', 'rgba(0, 214, 163, 0.28)'),
     black: token('--ansi-black', '#2a322f'),
     red: token('--ansi-red', '#ff6b6b'),

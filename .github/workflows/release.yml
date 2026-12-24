@@ -25,6 +25,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Require updater signing secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY}" ]]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY repository secret is not configured. Signed updater artifacts (.sig), update-manifest.json and in-app updates cannot be published without it. Configure the Tauri updater signing secrets, then re-run this tagged release workflow."
+            exit 1
+          fi
       - run: npm ci
       - id: versions
         run: |
@@ -55,14 +63,20 @@ jobs:
           esac
 
   build-linux:
-    name: Build Linux .deb and .rpm
+    name: Build signed Linux .deb and .rpm
     needs: verify
     uses: ./.github/workflows/build-linux.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   build-windows:
-    name: Build Windows NSIS .exe
+    name: Build signed Windows NSIS .exe
     needs: verify
     uses: ./.github/workflows/build-windows.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   publish:
     name: Publish GitHub Release
@@ -97,13 +111,23 @@ jobs:
         with:
           name: kordexa-windows-nsis
           path: artifacts
-      - name: Validate release artifacts
-        run: |
-          node scripts/validate-artifacts.mjs artifacts
-          node scripts/checksums.mjs artifacts --strict
-          (cd artifacts && sha256sum -c SHA256SUMS.txt)
       - name: Prepare release notes
         run: node scripts/render-release-notes.mjs "${GITHUB_REF_NAME}" release-notes.md
+      - name: Generate signed updater manifest
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/generate-update-manifest.mjs artifacts \
+            --tag "${GITHUB_REF_NAME}" \
+            --repository "${GITHUB_REPOSITORY}" \
+            --notes-file release-notes.md
+      - name: Validate release artifacts and signatures
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/validate-artifacts.mjs artifacts --release
+          node scripts/checksums.mjs artifacts --strict
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
       - name: Create draft GitHub Release with artifacts
         uses: softprops/action-gh-release@v2
         with:
@@ -115,8 +139,12 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             artifacts/Kordexa_*_amd64.deb
+            artifacts/Kordexa_*_amd64.deb.sig
             artifacts/Kordexa-*.x86_64.rpm
+            artifacts/Kordexa-*.x86_64.rpm.sig
             artifacts/Kordexa-Setup-x64.exe
+            artifacts/Kordexa-Setup-x64.exe.sig
+            artifacts/update-manifest.json
             artifacts/SHA256SUMS.txt
       - name: Verify draft release assets
         env:
@@ -136,9 +164,13 @@ jobs:
           )
           expected_assets=(
             "Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm"
+            "Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm.sig"
             "Kordexa-Setup-x64.exe"
+            "Kordexa-Setup-x64.exe.sig"
             "Kordexa_${VERSION}_amd64.deb"
+            "Kordexa_${VERSION}_amd64.deb.sig"
             "SHA256SUMS.txt"
+            "update-manifest.json"
           )
           mapfile -t expected_sorted < <(printf '%s\n' "${expected_assets[@]}" | LC_ALL=C sort)
           if [[ "${actual_assets[*]}" != "${expected_sorted[*]}" ]]; then

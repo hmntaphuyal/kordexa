@@ -5,6 +5,81 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- **Signed in-app updater** via official `tauri-plugin-updater` 2.14.1:
+  - Settings shows current version, latest version, last-checked and release-published
+    timestamps, automatic 24-hour check toggle, manual **Check for Updates**, conditional
+    **Update Now** / **Later** actions, release notes, download progress and actionable errors.
+    The UI never hardcodes the version and never reports fake success.
+  - Rust `UpdaterManager` serializes checks/installs, validates an HTTPS download URL, a newer
+    semantic version and a non-empty signature, caps release notes to 16,000 characters, applies
+    25 s check and 600 s download timeouts, emits throttled progress, verifies downloaded bytes
+    with `update.verify` before installation, refuses to install while active sessions exist
+    without explicit confirmation, shuts down terminals and restarts via Tauri.
+  - Plugin config embeds only the public key, uses
+    `https://github.com/hmntaphuyal/kordexa/releases/latest/download/update-manifest.json`,
+    enables `requireSignedVersion`, disables downgrades and uses passive Windows install mode.
+    Dismissed versions stay dismissed until **Later** is chosen again.
+  - Release automation requires updater signing secrets for tagged releases, signs `.deb`,
+    `.rpm` and Windows NSIS installers, validates `.sig` contents for version `0.4.0`, generates
+    and validates `update-manifest.json` with exact per-target URLs/signatures, includes
+    signatures and manifest in `SHA256SUMS.txt`, and publishes only after draft asset checks.
+    Ordinary CI and local builds remain unsigned without requiring keys; the private key lives
+    outside Git and is never committed.
+- **Four named themes:** Kordexa Dark, Kordexa Light, Classic Terminal and High Contrast with
+  semantic CSS tokens (including semantic highlighting colours), preserved `#00D6A3` brand
+  accent, live application to open terminals without reconnecting and automatic migration of
+  legacy `dark`/`light` theme identifiers. System theme matching remains available.
+- **Terminal font customization:** font family (System Monospace, JetBrains Mono, Fira Code,
+  Cascadia Mono, DejaVu Sans Mono, Liberation Mono), weight (300–700), line height (0.9–2.0),
+  ligatures toggle and live preview/reset. Settings persist in SQLite with localStorage
+  fallback, apply without reconnecting, and refit/cursor alignment updates across tabs and upon
+  becoming visible. Fonts are not bundled; availability is an honest best-effort canvas
+  heuristic with CSS fallback stacks and documented license/ligature limitations.
+- **Semantic highlighting:** viewport-only xterm.js marker/decoration overlay highlights network
+  interfaces, MAC/IP addresses, speeds, protocols, state/status words and warnings/errors,
+  bounded to 600 decorations per refresh and refreshed on output, scroll, resize, cursor move,
+  theme/font changes and toggle. Remote bytes, ANSI streams, copy/selection and input are never
+  modified.
+- **Bounded terminal core and native search:** per-terminal input uses a bounded 256-command
+  queue with `conflict` errors when full; the connection stops draining commands while 2 MiB of
+  writes are pending (single input capped at 1 MiB); output is batched
+  up to 8 KiB or 20 ms; retained output stays bounded to 1 MiB; `terminal_search` searches the
+  bounded native output buffer with result limits and metadata. Resize hints are best-effort and
+  coalesced. Search counts remain bounded and do not transfer full history.
+- `docs/release-notes/v0.4.0.md`, updater manifest generator/validator scripts and additional
+  Rust tests for updater state/validation, bounded output batching, native search and settings.
+
+### Changed
+
+- Rust terminal core now owns ordered input queueing, connection lifecycle, bounded output
+  capture, native search, timeout/reconnect cleanup and resource teardown; React/xterm.js remains
+  the UI/presentation layer.
+- App settings storage/validation expanded with theme IDs, terminal font family, weight, line
+  height, ligatures, semantic highlighting and automatic update checks; existing SQLite settings
+  rows are preserved and legacy theme values normalize to named palettes.
+- Build scripts enable Tauri updater artifact signing only when `TAURI_SIGNING_PRIVATE_KEY` is
+  set, so signed tagged releases produce `.sig` files while ordinary CI/local builds stay
+  unsigned and do not require secrets.
+- README, user guide, architecture, performance, security review, release process and
+  build/packaging docs updated for v0.4.0, bounded limits and honest verification boundaries.
+
+### Verification
+
+- `./scripts/verify.sh` passes version consistency, frontend lint/typecheck/production build,
+  `cargo fmt --check`, clippy with warnings denied and 87 Rust tests.
+- Local signed Linux `.deb` build and staging verified with a generated `.sig` file; RPM build
+  and validation are recorded in the release process where performed.
+- `scripts/generate-update-manifest.mjs`, `scripts/validate-artifacts.mjs --release` and
+  `scripts/checksums.mjs --strict` verified against synthetic signed artifacts, including
+  signature trusted-comment/version validation and SHA-256 checks.
+- Native Fedora/RHEL-family install/runtime, Windows install/runtime and end-to-end in-app
+  installation from a published newer signed release were not runtime-verified in this
+  environment.
+
 ## [0.3.2] - 2026-12-23
 
 ### Fixed

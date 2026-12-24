@@ -13,6 +13,8 @@ import { SyncPanel } from './components/sync/SyncPanel';
 import { TacacsDialog } from './components/sync/TacacsDialog';
 import { TacacsImportDialog } from './components/sync/TacacsImportDialog';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
+import { UpdateConfirmDialog } from './components/updater/UpdateConfirmDialog';
+import { UpdaterNotice } from './components/updater/UpdaterNotice';
 import { useSessionManager } from './hooks/useSessionManager';
 import {
   DEFAULT_TERMINAL_FONT_SIZE,
@@ -20,6 +22,7 @@ import {
 } from './hooks/useTerminalSettings';
 import { useTerminalTabs } from './hooks/useTerminalTabs';
 import { useTheme } from './hooks/useTheme';
+import { useUpdater } from './hooks/useUpdater';
 import { useWindowState } from './hooks/useWindowState';
 import {
   executeTacacsButton,
@@ -80,6 +83,7 @@ type ConnectTarget =
 
 export default function App() {
   const { theme, preference, setPreference, toggleTheme } = useTheme();
+  const updater = useUpdater();
   useWindowState();
 
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
@@ -93,6 +97,7 @@ export default function App() {
   const [findOpen, setFindOpen] = useState(false);
   const [terminalSize, setTerminalSize] = useState<{ cols: number; rows: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
   const [temporaryDialogOpen, setTemporaryDialogOpen] = useState(false);
   const [tacacsOpen, setTacacsOpen] = useState(false);
   const [tacacsImportOpen, setTacacsImportOpen] = useState(false);
@@ -135,6 +140,18 @@ export default function App() {
     increaseFontSize,
     canDecrease,
     canIncrease,
+    fontFamily,
+    setFontFamily,
+    fontWeight,
+    setFontWeight,
+    lineHeight,
+    setLineHeight,
+    ligatures,
+    setLigatures,
+    semanticHighlighting,
+    setSemanticHighlighting,
+    resetFontSettings,
+    fontAvailability,
     uiScale,
     setUiScale,
     decreaseUiScale,
@@ -743,6 +760,22 @@ export default function App() {
   }, [handleCloseTabs]);
 
   const version = appInfo?.version ?? import.meta.env.VITE_APP_VERSION;
+  const activeSessionCount = tabs.filter(
+    (tab) => tab.status === 'connected' || tab.status === 'connecting',
+  ).length;
+  const updateVersion = updater.snapshot.update?.version ?? '';
+  const requestInstallUpdate = useCallback(() => {
+    if (!updater.updateAvailable) {
+      return;
+    }
+    setUpdateConfirmOpen(true);
+  }, [updater.updateAvailable]);
+  const confirmInstallUpdate = useCallback(() => {
+    setUpdateConfirmOpen(false);
+    // The user explicitly confirmed the restart/active-session warning in the
+    // dialog, so the backend may close active sessions and install.
+    void updater.installUpdate(true);
+  }, [updater]);
 
   return (
     <div className="app-shell">
@@ -816,6 +849,11 @@ export default function App() {
         <TerminalWorkspace
           theme={theme}
           fontSize={fontSize}
+          fontFamily={fontFamily}
+          fontWeight={fontWeight}
+          lineHeight={lineHeight}
+          ligatures={ligatures}
+          semanticHighlighting={semanticHighlighting}
           uiScale={uiScale}
           version={version}
           tabs={tabs}
@@ -890,6 +928,21 @@ export default function App() {
         />
       ) : null}
 
+      <UpdaterNotice
+        updater={updater}
+        onRequestInstall={requestInstallUpdate}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      {updateConfirmOpen ? (
+        <UpdateConfirmDialog
+          version={updateVersion}
+          activeSessionCount={activeSessionCount}
+          onConfirm={confirmInstallUpdate}
+          onCancel={() => setUpdateConfirmOpen(false)}
+        />
+      ) : null}
+
       {aboutOpen ? (
         <AboutDialog version={version} onClose={() => setAboutOpen(false)} />
       ) : null}
@@ -911,6 +964,18 @@ export default function App() {
           onIncreaseFontSize={increaseFontSize}
           canDecreaseFontSize={canDecrease}
           canIncreaseFontSize={canIncrease}
+          fontFamily={fontFamily}
+          onSetFontFamily={setFontFamily}
+          fontWeight={fontWeight}
+          onSetFontWeight={setFontWeight}
+          lineHeight={lineHeight}
+          onSetLineHeight={setLineHeight}
+          ligatures={ligatures}
+          onSetLigatures={setLigatures}
+          semanticHighlighting={semanticHighlighting}
+          onSetSemanticHighlighting={setSemanticHighlighting}
+          onResetFontSettings={resetFontSettings}
+          fontAvailability={fontAvailability}
           uiScale={uiScale}
           onSetUiScale={setUiScale}
           onDecreaseUiScale={decreaseUiScale}
@@ -918,6 +983,8 @@ export default function App() {
           onResetUiScale={resetUiScale}
           canDecreaseUiScale={canDecreaseUiScale}
           canIncreaseUiScale={canIncreaseUiScale}
+          updater={updater}
+          onRequestInstall={requestInstallUpdate}
           version={version}
           onClose={() => setSettingsOpen(false)}
           onDataMutated={handleDataMutated}

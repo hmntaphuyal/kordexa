@@ -7,6 +7,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -14,7 +15,9 @@ import {
 import { basename, resolve } from 'node:path';
 import {
   REPO_ROOT,
+  UPDATE_MANIFEST_FILE,
   releaseArtifactSpecs,
+  validateUpdaterSignature,
   writeChecksums,
 } from './lib/release-artifacts.mjs';
 
@@ -119,18 +122,28 @@ if (platform === 'deb') {
 
 mkdirSync(artifactsDir, { recursive: true });
 
-// Remove stale installers from older versions so artifacts/ cannot be mistaken
-// for the current release. Keep current-version artifacts and unrelated files.
-const expectedNamesSet = new Set(Object.values(expectedNames));
+// Remove stale installers/signatures from older versions so artifacts/
+// cannot be mistaken for the current release. Also drop any previous manifest
+// (it is regenerated at publish time). Keep current-version artifacts.
+const expectedNamesSet = new Set([
+  ...Object.values(expectedNames),
+  ...specs.signatureNames,
+]);
 for (const entry of readdirSync(artifactsDir)) {
   if (
     entry !== 'SHA256SUMS.txt' &&
+    entry !== UPDATE_MANIFEST_FILE &&
     !expectedNamesSet.has(entry) &&
-    /^Kordexa[_-].*\.(?:deb|rpm|exe)$/i.test(entry)
+    /^Kordexa[_-].*\.(?:deb|rpm|exe)(?:\.sig)?$/i.test(entry)
   ) {
     rmSync(resolve(artifactsDir, entry), { force: true });
     console.log(`Removed stale artifact: ${entry}`);
   }
+}
+const staleManifest = resolve(artifactsDir, UPDATE_MANIFEST_FILE);
+if (existsSync(staleManifest)) {
+  rmSync(staleManifest, { force: true });
+  console.log(`Removed stale ${UPDATE_MANIFEST_FILE} (regenerated at publish time)`);
 }
 
 const destination = resolve(artifactsDir, destinationName);
@@ -142,6 +155,54 @@ if (!statSync(destination).isFile() || statSync(destination).size === 0) {
 }
 console.log(`Staged ${platform} artifact: ${destination}`);
 
+const signatureSource = `${source}.sig`;
+const signatureDestination = resolve(artifactsDir, `${destinationName}.sig`);
+const signingRequested = Boolean(
+  (process.env.TAURI_SIGNING_PRIVATE_KEY || '').trim(),
+);
+if (existsSync(signatureSource)) {
+  try {
+    validateUpdaterSignature(
+      readFileSync(signatureSource, 'utf8'),
+      specs.version,
+      `${basename(signatureSource)}`,
+      { data: readFileSync(source) },
+    );
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+  if (resolve(signatureSource) !== signatureDestination) {
+    copyFileSync(signatureSource, signatureDestination);
+  }
+  // Re-verify the copied file and installer bytes in place so a truncated or
+  // mismatched copy is never staged.
+  try {
+    validateUpdaterSignature(
+      readFileSync(signatureDestination, 'utf8'),
+      specs.version,
+      `${basename(signatureDestination)}`,
+      { data: readFileSync(destination) },
+    );
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+  console.log(`Staged updater signature: ${signatureDestination}`);
+} else if (signingRequested) {
+  fail(
+    `TAURI_SIGNING_PRIVATE_KEY is set but no updater signature was produced for ${source}. Ensure the build enables createUpdaterArtifacts and uses the matching signing key.`,
+  );
+} else {
+  // Never leave a signature from an earlier signed build next to an unsigned
+  // installer that replaced it.
+  if (existsSync(signatureDestination)) {
+    rmSync(signatureDestination, { force: true });
+    console.log(`Removed stale updater signature: ${signatureDestination}`);
+  }
+  console.log(
+    `No updater signature for ${destinationName} (unsigned local/CI build). Release builds must sign with Tauri signing secrets.`,
+  );
+}
+
 try {
   const result = writeChecksums(artifactsDir, {
     specs,
@@ -149,7 +210,7 @@ try {
     strict: false,
   });
   console.log(
-    `Wrote and verified ${result.output} (${result.artifactNames.length} artifact(s))`,
+    `Wrote and verified ${result.output} (${result.artifactNames.length} file(s))`,
   );
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));

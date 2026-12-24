@@ -5,6 +5,7 @@ use crate::database::Database;
 use crate::services::KordexaService;
 use crate::sync::SyncReceiverInfo;
 use crate::terminal::{EventSink, TerminalManager};
+use crate::updater::UpdaterManager;
 
 /// Managed Tauri state holding the SQLite database, credential store and
 /// native terminal manager.
@@ -12,6 +13,7 @@ pub struct AppState {
     pub service: KordexaService,
     pub terminal: TerminalManager,
     pub terminal_sink: EventSink,
+    pub updater: UpdaterManager,
     pub sync_receiver: Mutex<SyncReceiverInfo>,
 }
 
@@ -26,6 +28,7 @@ impl AppState {
             service: KordexaService::new(db, credentials),
             terminal,
             terminal_sink,
+            updater: UpdaterManager::new(),
             sync_receiver: Mutex::new(SyncReceiverInfo {
                 listening: false,
                 port: None,

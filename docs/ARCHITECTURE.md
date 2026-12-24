@@ -49,24 +49,26 @@ Kordexa is a single-window Tauri 2 desktop application:
 | `src/components/session-manager/SessionFormDialog.tsx` | Validated session add/edit form including username, optional password set/remove, terminal type and timeout; stays open with a saving state and surfaces backend errors |
 | `src/components/session-manager/FolderFormDialog.tsx` | Validated folder add/edit dialog with parent selection and cycle prevention |
 | `src/components/common/ContextMenu.tsx`, `Modal.tsx`, `ConfirmDialog.tsx`, `icons.tsx` | Accessible portal menus/dialogs and shared inline icons |
-| `src/components/settings/SettingsPanel.tsx`, `DataManagementSections.tsx`, `ThemeToggle.tsx` | Settings drawer (theme, terminal font size, interface display scale, storage overview, Data Management cleanup/backup/restore, Danger Zone reset and Telnet security notes) and header theme action |
+| `src/components/settings/SettingsPanel.tsx`, `DataManagementSections.tsx`, `ThemeToggle.tsx` | Settings drawer (four named theme palettes plus System, terminal font family/size/weight/line-height/ligatures with live preview/reset, semantic highlighting toggle, interface display scale, Updates section, storage overview, Data Management cleanup/backup/restore, Danger Zone reset and Telnet security notes) and header theme action |
 | `src/components/terminal/TerminalWorkspace.tsx` | Tab bar, toolbar, empty state, hidden-but-mounted panes and active-terminal handle registry |
 | `src/components/terminal/TerminalTabBar.tsx`, `TerminalToolbar.tsx` | Saved-session tab bar/toolbar; tabs are never labelled as demo/preview |
-| `src/components/terminal/TerminalView.tsx` | xterm.js lifecycle wrapper (Terminal + Fit + Unicode 11 + Search addons) per tab |
+| `src/components/terminal/TerminalView.tsx`, `src/terminal/terminalTheme.ts`, `terminalFonts.ts`, `semanticHighlight.ts` | xterm.js lifecycle wrapper (Terminal + Fit + Unicode 11 + Search addons) per tab; CSS-token palette, font stack/weight/line-height/ligature application and bounded viewport-only semantic decorations/markers |
 | `src/components/search/TerminalSearch.tsx` | Single universal search input with highlights, count and next/previous navigation |
 | `src/components/sync/TacacsDialog.tsx`, `TacacsImportDialog.tsx`, `SyncPanel.tsx` | TACACS credential management, button-bar text import dialog and Global Sync local group/version/export/import/audit workflows |
+| `src/components/updater/UpdaterSection.tsx`, `UpdaterNotice.tsx`, `UpdateConfirmDialog.tsx`, `updaterFormat.ts` | Signed updater UI: version/timestamps, auto-check toggle, manual check, conditional Update Now/Later, notes, progress, errors, dismissible notice and active-session restart confirmation |
 | `src/components/layout/BottomBar.tsx` | Notes panel and TACACS button bar with Add/Import context menu and Send String execution |
-| `src/hooks/useTheme.ts` | Theme state (`system`/`dark`/`light`), `data-theme` application, SQLite persistence with localStorage fallback, native title-bar sync |
+| `src/hooks/useTheme.ts` | Theme state (`system` plus `kordexa-dark`/`kordexa-light`/`classic-terminal`/`high-contrast` with legacy `dark`/`light` migration), `data-theme` application, SQLite persistence with localStorage fallback, native title-bar sync |
 | `src/hooks/useSessionManager.ts` | Async SQLite-backed session/folder state: local updates (no full reload), loading/error states, expansion, duplicate naming and folder delete results |
 | `src/hooks/useTerminalTabs.ts` | Open saved-session tabs, session-to-tab reuse, metadata sync on edit and close on delete, neighbour fallback |
-| `src/hooks/useTerminalSettings.ts` | Persisted terminal font size (11–20px) and interface display scale (75–175%) in SQLite with localStorage fallback; applies native webview zoom |
+| `src/hooks/useTerminalSettings.ts` | Persisted terminal font family, size (11–20 px), weight (300–700), line height (0.9–2.0), ligatures, semantic highlighting and interface display scale (75–175%) in SQLite with localStorage fallback; applies native webview zoom; probes font availability best-effort |
+| `src/hooks/useUpdater.ts` | Updater event listener and snapshot state, 24-hour automatic check scheduling, in-flight guard, dismiss-per-version persistence and install orchestration |
 | `src/services/backend.ts` | Typed wrappers for every Tauri command and safe error-message extraction; desktop-only guard for persistence |
 | `src/services/sessionTree.ts` | Hierarchical tree building, name/host filter, folder options for forms and child counts |
-| `src/terminal/terminalTheme.ts` | Reads CSS custom properties into an xterm.js `ITheme` and search-decoration palette |
-| `src/styles/theme.css` | Semantic CSS variables for dark and light themes, ANSI colours and search highlights |
+| `src/terminal/terminalTheme.ts` | Reads CSS custom properties into an xterm.js `ITheme`, semantic colour tokens and search-decoration palette |
+| `src/styles/theme.css` | Semantic CSS variables for the four named themes (plus legacy aliases), ANSI colours, terminal tokens and search/semantic highlight palettes |
 | `src/styles/global.css` | Reset, shared controls, inputs, buttons and search-field primitives |
 | `src/styles/app.css`, `sidebar.css`, `workspace.css`, `overlays.css`, `terminal.css` | Layout, sidebar, workspace/tabs/toolbar, menus/modals/settings, terminal styling |
-| `src/types/` | Shared strict TypeScript models for app info, sessions/folders, terminal tabs/handles, data management and themes |
+| `src/types/` | Shared strict TypeScript models for app info, sessions/folders, terminal tabs/handles, data management, themes and updater snapshots |
 
 Frontend design decisions:
 
@@ -114,7 +116,7 @@ Frontend design decisions:
 | --- | --- |
 | `src-tauri/src/main.rs` | Native entry point |
 | `src-tauri/src/lib.rs` | Tauri builder, SQLite/credential state setup, command registration, fatal startup error reporting |
-| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `data_management`, `telnet` (compatibility facade for the terminal core), `tacacs`, `sync` and `app_info` |
+| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `data_management`, `telnet` (compatibility facade for the terminal core), `updater`, `tacacs`, `sync` and `app_info` |
 | `src-tauri/src/services/mod.rs` | `KordexaService`: validation, database/credential orchestration, credential rotation/rollback and RAII maintenance guard serializing destructive data-management operations |
 | `src-tauri/src/data_management/` | Overview queries, transactional bulk deletes, tombstone/credential cleanup, SQLite online backup export/validation/restore, safety backup/rollback, scoped reset and owned-keyring cleanup reporting |
 | `src-tauri/src/database/` | `Database` connection wrapper, migration runner, typed repositories (`sessions`, `folders`, `settings`) |
@@ -127,24 +129,30 @@ Frontend design decisions:
 | `src-tauri/src/terminal/protocol/` | Protocol abstraction (`traits.rs`) and Telnet implementation (`telnet/mod.rs`: incremental parser/negotiator, NAWS/TTYPE, NVT input encoding) |
 | `src-tauri/src/tacacs/` | TACACS Send String parser, button-bar text import parser/transactional importer and command execution helpers |
 | `src-tauri/src/sync/` | Global configuration sync core |
-| `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store and native `TerminalManager` |
+| `src-tauri/src/updater.rs` | `UpdaterManager` state machine, HTTPS/semver/signature metadata validation, progress events, verified download/install and restart flow |
+| `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store, native `TerminalManager` and updater initialization |
 | `src-tauri/src/tests.rs`, `src-tauri/src/data_management/tests.rs` | Rust tests for migrations, CRUD, credentials, persistence, rollback, bulk deletion semantics, sync tombstones, backup/restore validation and reset reporting |
 | `src-tauri/capabilities/default.json` | Capability scoped to the `main` window with minimal permissions |
 
 #### Native terminal core
 
-- `src-tauri/src/terminal/` is the incremental Rust migration target for terminal
-  functionality. `TerminalManager` assigns/validates unique terminal IDs (currently also sent as
-  the legacy `connectionId` field), supports multiple independent sessions, routes ordered FIFO
-  input through an unbounded channel, tracks cancellation handles, removes registrations when
-  tasks end (including drop/panic guards), and tears down all sessions on disconnect, restore or
-  reset. One terminal ending does not affect unrelated terminals.
-- `TerminalSession` stores the unique terminal ID, optional saved-session ID, protocol ID,
-  target metadata (`session`/`temporary`, host, port), connection state, timestamps,
-  configuration and a bounded 1 MiB output buffer. Credentials are carried separately in a
-  transient `TerminalCredentials` value consumed by the connection task and always redacted from
-  `Debug` output; they are never fields on session or snapshot structures and never enter events,
-  logs or storage.
+- `src-tauri/src/terminal/` owns terminal connection lifecycle, protocol/I/O routing, session
+  state, bounded buffering, search, timeout/reconnect handling and cleanup. `TerminalManager`
+  validates unique terminal IDs (also sent as the legacy `connectionId` field), supports multiple
+  independent sessions, queues ordered FIFO input on a bounded 256-command channel with
+  `try_send` backpressure (`AppError::Conflict` when full), caps pending writes at 2 MiB, coalesces
+  best-effort resize hints, tracks cancellation handles, removes registrations when tasks end
+  (including drop/panic guards), and tears down all sessions on disconnect, restore, reset or
+  updater install. One terminal ending does not affect unrelated terminals.
+- Output is batched before emission (flush at 8 KiB or 20 ms, whichever comes first) and retained
+  output stays bounded at 1 MiB per session. `terminal_search` searches the bounded native output
+  history with byte-oriented matching, a 256-character query limit and a bounded result count
+  without transferring full history or mutating renderer bytes. `TerminalSession` stores the
+  unique terminal ID, optional saved-session ID, protocol ID, target metadata
+  (`session`/`temporary`, host, port), connection state, timestamps, configuration and bounded
+  output. Credentials are carried separately in a transient `TerminalCredentials` value consumed
+  by the connection task and always redacted from `Debug` output; they are never fields on
+  session or snapshot structures and never enter events, logs or storage.
 - `terminal/protocol/traits.rs` defines `TerminalProtocol` (`feed`, `encode_input`,
   `update_window_size`, `protocol_id`). The Telnet parser/negotiator lives under
   `terminal/protocol/telnet/` behind that trait so future protocols and renderer changes do not
@@ -276,9 +284,11 @@ Frontend design decisions:
 | `create_folder` | `input: FolderInput` | `Folder` |
 | `update_folder` | `id`, `input: FolderInput` | `Folder` |
 | `delete_folder` | `folderId` | `{ deletedFolderId, movedFolderIds, movedSessionIds, newParentId }` |
-| `get_app_settings` | none | `{ theme, terminalFontSize, uiScale }` |
-| `update_app_settings` | `patch: AppSettingsPatch` | `{ theme, terminalFontSize, uiScale }` |
-| `telnet_connect` / `telnet_send_input` / `telnet_resize` / `telnet_disconnect` | target/config and connection id | event/state acknowledgement |
+| `get_app_settings` | none | theme, terminal font family/size/weight/line-height/ligatures, semantic highlighting, UI scale and automatic update-check preference |
+| `update_app_settings` | `patch: AppSettingsPatch` | normalized persisted settings (legacy `dark`/`light` themes migrate to named palettes) |
+| `telnet_connect` / `telnet_send_input` / `telnet_resize` / `telnet_disconnect` | target/config and connection id | event/state acknowledgement; bounded input queue and best-effort resize/backpressure behavior |
+| `terminal_search` | terminal id, query, case sensitivity, result limit | bounded native captured-output search result (matches/lines/columns) |
+| `updater_status` / `updater_check` / `updater_download_and_install` | none / `force` confirmation | current version, state, available signed update metadata, progress, errors; install verifies signature and restarts |
 | `set_session_credential` | `input: { sessionId, secret }` | `Session` |
 | `delete_session_credential` | `sessionId` | `()` |
 | `list_tacacs` / `create_tacacs` / `update_tacacs` / `delete_tacacs` | entry input / id | `TacacsCredential` / `()` |
@@ -297,16 +307,19 @@ Frontend design decisions:
 
 All commands return `Result<T, AppError>` serialized as `{ code, message }`. Inputs are validated
 in Rust (names/host trimming and control-character checks, port 1–65535, timeout 1–3600, font
-size 11–20, display scale 75–175%, theme `dark`/`light`, password non-empty and ≤1024 chars,
-folder references and cycles).
+family/weight/line-height/ligatures, semantic highlighting, font size 11–20, display scale
+75–175%, named themes with legacy `dark`/`light` normalization, password non-empty and ≤1024
+chars, folder references and cycles, updater HTTPS/semver/signature rules).
 Secrets are redacted from `Debug` output and never included in error messages.
 
 ## 3. Planned modules (not yet implemented)
 
 - SSH and serial protocols behind the existing session/protocol abstraction.
-- Backend-assisted output capture for universal cross-session search, bounded and cleaned up when
-  sessions close.
+- Cross-session universal search across bounded captured output; per-terminal native search and
+  bounded retention are implemented.
 - Further sync networking (Ed25519 + TLS 1.3 + VPN) and multi-device frontend flows.
+- OS-level code signing (Authenticode/GPG/repository) and macOS packaging; Tauri updater package
+  signatures are implemented.
 
 ## 4. Security boundaries
 
@@ -322,7 +335,10 @@ Secrets are redacted from `Debug` output and never included in error messages.
   while a visible warning remains in the status bar and terminal screen. Output and credentials
   are never logged.
 - Release builds use the strict production CSP. `connect-src` is limited to the app and Tauri
-  IPC.
+  IPC; network access for update checks/downloads happens in Rust over HTTPS and verifies the
+  embedded updater public key before install, with no frontend HTTP capability granted.
+- Semantic highlighting and terminal themes/fonts are presentation-only overlays/CSS; they never
+  modify terminal byte streams, ANSI sequences, stored credentials or session data.
 
 ## 5. Cross-platform considerations
 

@@ -3,7 +3,8 @@ use tauri::State;
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::terminal::{
-    ConnectRequest, ConnectTarget, TerminalManager, TerminalOutputSnapshot, TerminalSessionSnapshot,
+    ConnectRequest, ConnectTarget, TerminalManager, TerminalOutputSnapshot, TerminalSearchResult,
+    TerminalSessionSnapshot,
 };
 
 #[tauri::command]
@@ -68,4 +69,22 @@ pub fn terminal_read_output(
     connection_id: String,
 ) -> Result<TerminalOutputSnapshot, AppError> {
     state.terminal.output_snapshot(&connection_id)
+}
+
+/// Searches the bounded native output history for a terminal. Remote bytes
+/// and the renderer stream are never modified by searching.
+#[tauri::command]
+pub fn terminal_search(
+    state: State<'_, AppState>,
+    connection_id: String,
+    query: String,
+    case_sensitive: Option<bool>,
+    max_results: Option<u32>,
+) -> Result<TerminalSearchResult, AppError> {
+    state.terminal.search_output(
+        &connection_id,
+        &query,
+        case_sensitive.unwrap_or(false),
+        max_results.map(|value| value as usize).unwrap_or(50),
+    )
 }

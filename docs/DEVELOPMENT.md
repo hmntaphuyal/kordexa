@@ -32,7 +32,7 @@ See [WINDOWS_BUILD.md](WINDOWS_BUILD.md) for native installer build and verifica
 - Xcode Command Line Tools
 - Rust stable
 
-macOS source builds are not packaged or tested for v0.3.2.
+macOS source builds are not packaged or tested for v0.4.0.
 
 ## Install and run
 
@@ -69,13 +69,16 @@ bash scripts/validate-rpm.sh            # validate staged RPM metadata/payload/d
 pwsh ./scripts/build-windows.ps1        # npm ci + NSIS installer + stage artifacts/ on Windows
 node scripts/check-versions.mjs         # verify all version fields agree
 node scripts/stage-artifacts.mjs rpm    # or deb/linux/windows/exe
+node scripts/generate-update-manifest.mjs artifacts --tag v0.4.0 --notes-file <notes>
+node scripts/validate-artifacts.mjs artifacts --release
 node scripts/checksums.mjs artifacts --strict
 ```
 
-RPM packaging is published in the v0.3.2 release; the RPM can be built and validated on
-Debian/Ubuntu without Fedora/RHEL tooling, but native Fedora/RHEL-family runtime testing is still
-pending. See
-[RPM_PACKAGING.md](RPM_PACKAGING.md).
+Set `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) only in the
+local shell or CI secrets when a signed updater build is needed; never commit keys or `.sig`
+outputs. RPM packaging can be built and validated on Debian/Ubuntu without Fedora/RHEL tooling,
+but native Fedora/RHEL-family runtime testing is still pending. See
+[RPM_PACKAGING.md](RPM_PACKAGING.md) and [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 
 See [BUILDING.md](BUILDING.md), [LINUX_BUILD.md](LINUX_BUILD.md),
 [WINDOWS_BUILD.md](WINDOWS_BUILD.md) and [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
@@ -115,12 +118,15 @@ The same lint, typecheck, build, fmt, clippy and test checks run in GitHub Actio
 Rust tests cover schema migrations (fresh, idempotent, upgrade with data preservation, rollback
 of failed migrations, newer-schema rejection), session/folder CRUD and validation, duplicate
 names, nested folder cycle prevention, moving sessions, folder-delete promotion and transaction
-rollback, settings round-trip/validation, restart persistence, credential lifecycle/rotation and
-cleanup, credential-store failure without fallback, secret redaction, absence of secret bytes in
-the SQLite file, Telnet negotiation/sending, TACACS send-string/button import, sync
-permissions/package/transport logic, and Data Management bulk-delete semantics, credential
-reference cleanup, sync tombstones, WAL-consistent backup/restore validation, safety/rollback,
-reset scope, honest keyring failure reporting, maintenance concurrency and transaction rollback.
+rollback, settings round-trip/validation (including themes/fonts/semantic/updater settings),
+restart persistence, credential lifecycle/rotation and cleanup, credential-store failure without
+fallback, secret redaction, absence of secret bytes in the SQLite file, Telnet
+negotiation/sending, bounded command queue backpressure, batched output without loss, bounded
+native output search, updater state/metadata/signature validation and actionable errors, TACACS
+send-string/button import, sync permissions/package/transport logic, and Data Management
+bulk-delete semantics, credential reference cleanup, sync tombstones, WAL-consistent
+backup/restore validation, safety/rollback, reset scope, honest keyring failure reporting,
+maintenance concurrency and transaction rollback.
 
 ### Custom `PKG_CONFIG_PATH` / sysroot
 
@@ -170,8 +176,12 @@ and `gnome-keyring-daemon` for keyring tests.
    the TACACS bar for **Add TACACS** / **Import TACACS**; verify preview omits send strings,
    duplicates are reported without failing the import, stored Send Strings appear in **Edit
    TACACS**, `\n` sequences send as separate Enter steps and secrets live in the keyring.
-7. Settings: change theme, terminal font size and display scale, restart and confirm persistence
-   and terminal refit. Confirm Fit, Search and Unicode 11 behavior.
+7. Settings: switch among System, Kordexa Dark, Kordexa Light, Classic Terminal and High
+   Contrast; change terminal font family/weight/line-height/ligatures (live preview and reset) and
+   display scale; toggle semantic highlighting; restart and confirm persistence, refit/cursor
+   alignment and legacy theme migration. Confirm Fit, Search, Unicode 11 and native captured
+   search match count behavior. Check **Updates** shows real current version/timestamps/errors and
+   only offers Update Now for a valid newer signed release (do not fake a release).
 8. Global Sync: create/join a group using both the one-code invitation and manual fields, manage
    members, publish versions, export/import packages, preview/apply, restore and inspect
    audit/peer records. Verify an invited device creates a pending member on the Owner after Refresh

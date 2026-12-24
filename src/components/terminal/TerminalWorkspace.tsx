@@ -11,6 +11,10 @@ import type {
   TerminalTab,
 } from '../../types/terminal';
 import type { Theme } from '../../types/theme';
+import type {
+  TerminalFontFamily,
+  TerminalFontWeight,
+} from '../../terminal/terminalFonts';
 import { TerminalIcon } from '../common/icons';
 import { TerminalSearch } from '../search/TerminalSearch';
 import { TerminalTabBar } from './TerminalTabBar';
@@ -20,6 +24,11 @@ import { TerminalView } from './TerminalView';
 interface TerminalWorkspaceProps {
   theme: Theme;
   fontSize: number;
+  fontFamily: TerminalFontFamily;
+  fontWeight: TerminalFontWeight;
+  lineHeight: number;
+  ligatures: boolean;
+  semanticHighlighting: boolean;
   uiScale: number;
   version: string;
   tabs: TerminalTab[];
@@ -76,6 +85,11 @@ function decodeBase64(data: string): Uint8Array {
 export function TerminalWorkspace({
   theme,
   fontSize,
+  fontFamily,
+  fontWeight,
+  lineHeight,
+  ligatures,
+  semanticHighlighting,
   uiScale,
   version,
   tabs,
@@ -272,6 +286,11 @@ export function TerminalWorkspace({
                 version={version}
                 theme={theme}
                 fontSize={fontSize}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                lineHeight={lineHeight}
+                ligatures={ligatures}
+                semanticHighlighting={semanticHighlighting}
                 isActive={tab.id === activeTabId}
                 onReady={registerHandle}
                 onDispose={unregisterHandle}
@@ -285,6 +304,7 @@ export function TerminalWorkspace({
 
         <TerminalSearch
           terminal={activeHandle}
+          connectionId={activeTab?.connectionId ?? null}
           theme={theme}
           open={findOpen}
           onClose={onCloseFind}

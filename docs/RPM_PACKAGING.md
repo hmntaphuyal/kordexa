@@ -2,7 +2,7 @@
 
 ## Status
 
-RPM packaging is **published in the v0.3.2 GitHub Release** as `Kordexa-0.3.2-1.x86_64.rpm`.
+RPM packaging is **published in the v0.4.0 GitHub Release** as `Kordexa-0.4.0-1.x86_64.rpm`.
 The RPM is built with Tauri's Rust bundler on Debian 13 and in CI on Ubuntu 24.04, and
 metadata/payload-validated with `scripts/validate-rpm.sh`, but has not yet been installed,
 launched, upgraded or removed on a Fedora/RHEL-family system.
@@ -20,7 +20,7 @@ What has been done:
   to `rpm2cpio` + `cpio` (checking the extracted payload rather than trusting `rpm2cpio`'s exit
   status alone). This fixes the Ubuntu 24.04 `rpm` 4.18 failure where `rpm2cpio` wrote a complete
   valid payload but exited with status 1.
-- The published `v0.3.2` RPM was built in CI on Ubuntu 24.04 and metadata/payload-validated there
+- The published `v0.4.0` RPM was built in CI on Ubuntu 24.04 and metadata/payload-validated there
   and on Debian 13 (`rpm -qp*`, digest checks, `desktop-file-validate`, `rpm -Kv` and checksum
   verification). The local build remains ignored by Git.
 
@@ -40,7 +40,7 @@ RHEL/Rocky/AlmaLinux 10-family systems. EPEL 8/9 do not provide `webkit2gtk4.1`,
 supported targets for this package. openSUSE or other RPM ecosystems are not tested or claimed.
 
 Build on a modern glibc distribution (the local reference build was produced on Debian 13 x86_64;
-the published v0.3.2 CI build was produced on Ubuntu 24.04 x86_64) and validate on each target
+the published v0.4.0 CI build was produced on Ubuntu 24.04 x86_64) and validate on each target
 distribution before describing it as distribution-verified. The RPM is x86_64-only and does not
 replace the Debian `.deb` or Windows installer.
 
@@ -63,8 +63,8 @@ node scripts/stage-artifacts.mjs rpm
 
 Outputs:
 
-- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.3.2-1.x86_64.rpm`
-- Public staged artifact for the current version: `artifacts/Kordexa-0.3.2-1.x86_64.rpm`
+- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.4.0-1.x86_64.rpm`
+- Public staged artifact for the current version: `artifacts/Kordexa-0.4.0-1.x86_64.rpm`
 - Shared checksum file: `artifacts/SHA256SUMS.txt`
 
 `scripts/build-linux.sh` sets `umask 022` for Linux builds and normalizes the packaged input modes
@@ -91,13 +91,13 @@ instead of leaking a permissive local umask.
 Observed metadata in the local build (`rpm -qpi`/`rpm -qp --queryformat`):
 
 - Name: `kordexa`
-- Epoch: `0`, Version: `0.3.2`, Release: `1`, Architecture: `x86_64`
+- Epoch: `0`, Version: `0.4.0`, Release: `1`, Architecture: `x86_64`
 - License: `Apache-2.0`
 - URL: `https://github.com/hmntaphuyal/kordexa`
 - Summary/Description: from the Tauri product metadata
 - Vendor/Packager: empty; Group: `Unspecified` (the Tauri RPM bundler does not expose
   vendor/packager/group configuration, so do not expect these fields to be populated)
-- Signature: none (unsigned)
+- Signature: no GPG package signature (OS signing not configured); release builds include a Tauri updater `.sig` file
 
 Observed installed payload:
 
@@ -127,7 +127,7 @@ inspect; the `rpm` package provides `rpm2archive` on Ubuntu 24.04 and Debian 13)
 
 ```bash
 sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
-bash scripts/validate-rpm.sh artifacts/Kordexa-0.3.2-1.x86_64.rpm
+bash scripts/validate-rpm.sh artifacts/Kordexa-0.4.0-1.x86_64.rpm
 ```
 
 The script uses a temporary rpmdb (no root/host rpm database writes) and verifies:
@@ -149,25 +149,27 @@ The script uses a temporary rpmdb (no root/host rpm database writes) and verifie
 Manual inspection commands:
 
 ```bash
-rpm -qip artifacts/Kordexa-0.3.2-1.x86_64.rpm
-rpm -qpl artifacts/Kordexa-0.3.2-1.x86_64.rpm
-rpm -qpR artifacts/Kordexa-0.3.2-1.x86_64.rpm
-rpm -qp --dump artifacts/Kordexa-0.3.2-1.x86_64.rpm
+rpm -qip artifacts/Kordexa-0.4.0-1.x86_64.rpm
+rpm -qpl artifacts/Kordexa-0.4.0-1.x86_64.rpm
+rpm -qpR artifacts/Kordexa-0.4.0-1.x86_64.rpm
+rpm -qp --dump artifacts/Kordexa-0.4.0-1.x86_64.rpm
 (cd artifacts && sha256sum -c SHA256SUMS.txt)
 ```
 
 ## Install / remove on Fedora / RHEL-family
 
-The published v0.3.2 release asset is `Kordexa-0.3.2-1.x86_64.rpm`. Download it with
-`SHA256SUMS.txt` from the official v0.3.2 GitHub Release, verify the checksum, then install:
+The published v0.4.0 release asset is `Kordexa-0.4.0-1.x86_64.rpm`. Download it with
+`SHA256SUMS.txt` from the official v0.4.0 GitHub Release, verify the checksum, then install:
 
 ```bash
-sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm
+sudo dnf install ./Kordexa-0.4.0-1.x86_64.rpm
 kordexa
 sudo dnf remove kordexa
 ```
 
-The package is unsigned. Verify the SHA-256 checksum against the published `SHA256SUMS.txt`
+The RPM has no GPG package signature (OS signing not configured); release builds include a Tauri
+updater `.sig` file referenced by `update-manifest.json`. Verify the SHA-256 checksum against the
+published `SHA256SUMS.txt`
 before installing; a SHA-256 checksum is an integrity check, not a digital signature. RPM
 installs files owned by root; application data lives in the user's app-data directory and is
 intentionally preserved on removal (use **Settings → Danger Zone → Reset Application Data** before
@@ -179,7 +181,7 @@ Before describing an RPM release as Fedora/RHEL-family verified, test on clean V
 and RHEL/Rocky/AlmaLinux 10 with EPEL 10:
 
 1. Verify the checksum (`sha256sum -c SHA256SUMS.txt`) and `rpm -qip`/`rpm -qpl` metadata.
-2. Install with `sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm` and confirm dependencies resolve
+2. Install with `sudo dnf install ./Kordexa-0.4.0-1.x86_64.rpm` and confirm dependencies resolve
    from the configured repositories.
 3. Launch `kordexa`; confirm the window, icon, desktop entry/`StartupWMClass`, SQLite database
    creation and OS keyring behavior (Secret Service availability/failure path).

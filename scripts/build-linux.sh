@@ -74,6 +74,17 @@ if [[ -d "$REPO_ROOT/artifacts" ]]; then
     -delete
 fi
 
+# Release builds set TAURI_SIGNING_PRIVATE_KEY (and optionally its password).
+# Ordinary CI/local builds without secrets remain unsigned and do not enable
+# updater artifact signing, so builds never fail just because secrets are absent.
+signing_config=()
+if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  signing_config=(--config src-tauri/tauri.updater.conf.json)
+  echo "Updater signing enabled (TAURI_SIGNING_PRIVATE_KEY is set)."
+else
+  echo "Updater signing not requested; building unsigned installer (no TAURI_SIGNING_PRIVATE_KEY)."
+fi
+
 normalize_rpm_inputs() {
   # Tauri's RPM bundler preserves source permissions. Normalize the packaged
   # inputs so a permissive local umask cannot leak into group-writable files.
@@ -103,6 +114,6 @@ for target in "${targets[@]}"; do
     normalize_rpm_inputs
   fi
   echo "Building Kordexa Linux target: ${target}"
-  npm run tauri build -- --bundles "$target"
+  npm run tauri build -- --bundles "$target" "${signing_config[@]}"
   node scripts/stage-artifacts.mjs "$target"
 done

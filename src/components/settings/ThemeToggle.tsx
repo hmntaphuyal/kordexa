@@ -1,4 +1,4 @@
-import type { Theme } from '../../types/theme';
+import { isDarkTheme, type Theme } from '../../types/theme';
 
 interface ThemeToggleProps {
   theme: Theme;
@@ -6,8 +6,10 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ theme, onToggle }: ThemeToggleProps) {
-  const nextTheme = theme === 'dark' ? 'light' : 'dark';
-  const label = `Switch to ${nextTheme} theme`;
+  const isDark = isDarkTheme(theme);
+  const label = isDark
+    ? 'Use Kordexa Light theme'
+    : 'Use Kordexa Dark theme';
 
   return (
     <button
@@ -17,7 +19,7 @@ export function ThemeToggle({ theme, onToggle }: ThemeToggleProps) {
       aria-label={label}
       title={label}
     >
-      {theme === 'dark' ? (
+      {isDark ? (
         <svg
           width="16"
           height="16"

@@ -2,23 +2,30 @@
 
 ## Download and Install
 
-The current published release is **v0.3.2**. Use the version-independent
+The current release line is **v0.4.0**. Use the version-independent
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) to find the newest
 release, and download assets only from the official GitHub Release.
 
 | Platform | Download | Install / notes |
 | --- | --- | --- |
-| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.2_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa_0.3.2_amd64.deb) | `sudo apt install ./Kordexa_0.3.2_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.2-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-0.3.2-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family |
-| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/SHA256SUMS.txt) | Verify downloaded files before installing |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.4.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/Kordexa_0.4.0_amd64.deb) | `sudo apt install ./Kordexa_0.4.0_amd64.deb`; pairs with `Kordexa_0.4.0_amd64.deb.sig` for the updater |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.4.0-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/Kordexa-0.4.0-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.4.0-1.x86_64.rpm` (Fedora releases with `webkit2gtk4.1` or EL10-family with EPEL 10). Built and metadata/payload-validated, but not yet runtime-tested on Fedora/RHEL-family; pairs with `.rpm.sig` |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/Kordexa-Setup-x64.exe) | Run the per-user NSIS installer; no administrator rights required. WebView2 bootstrapper downloads if WebView2 is missing; pairs with `.exe.sig` |
+| Updater manifest | [`update-manifest.json`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/update-manifest.json) | Static HTTPS manifest with per-platform installer URLs and updater signatures |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/SHA256SUMS.txt) | Verify installers, `.sig` files and manifest before installing |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Verify downloads and signing status
 
-All current Kordexa builds are **unsigned**: no Windows Authenticode, GPG package signature or
-Linux repository signing is configured. SmartScreen or package tools may warn that the publisher
-is unknown. On Linux, download the installers and `SHA256SUMS.txt` into one directory and run:
+Tagged releases include **signed updater signatures** (`.sig`) and `update-manifest.json` for the
+in-app updater. Kordexa embeds only the matching public key and verifies both the exact package
+bytes and announced version before installing an update. OS-level code signing is still not
+configured: there is no Windows Authenticode, GPG package signature or Linux repository signing,
+so SmartScreen or package tools may still warn that the publisher is unknown. Ordinary
+local/CI builds without signing secrets are unsigned and have no `.sig` files.
+
+On Linux, download the installers, `.sig` files, `update-manifest.json` and `SHA256SUMS.txt` into
+one directory and run:
 
 ```bash
 sha256sum -c SHA256SUMS.txt
@@ -33,7 +40,8 @@ Windows PowerShell, compare:
 
 with the matching line in `SHA256SUMS.txt`. A SHA-256 checksum verifies file integrity and that
 the bytes match the published checksum file; it is **not** a digital signature and does not prove
-who built or signed the artifact.
+who built or signed the artifact. The `.sig` files are Tauri updater minisign signatures
+verified by the updater; they are not OS code-signing certificates.
 
 On Debian/Ubuntu, uninstall with `sudo apt remove kordexa` (or `sudo apt purge kordexa`). On
 Fedora/RHEL-family systems, uninstall with `sudo dnf remove kordexa`. Application data in the
@@ -128,15 +136,33 @@ typing `DELETE`; a second explicit confirmation is required before execution.
   says so and asks you to remove remaining entries for Kordexa manually rather than claiming
   success. Click **Reload Kordexa** to start from a fresh database with default settings.
 
-## Display Scale, Theme & Keyboard Shortcuts
+## Display Scale, Theme, Terminal Fonts & Keyboard Shortcuts
 
-- Open **Settings** (`Ctrl/Cmd+,`) to switch between System, Dark and Light themes, adjust the
-  terminal font size (11–20px) and change the interface display scale (75–175%). Zoom is applied
-  immediately, saved, and terminals are refitted automatically.
+- Open **Settings** (`Ctrl/Cmd+,`) to choose **System**, **Kordexa Dark**, **Kordexa Light**,
+  **Classic Terminal** or **High Contrast**. Theme changes apply live to the application and every
+  open terminal without reconnecting; legacy `dark`/`light` settings migrate automatically.
+- Adjust terminal font family (System Monospace, JetBrains Mono, Fira Code, Cascadia Mono, DejaVu
+  Sans Mono, Liberation Mono), size (11–20 px), weight (300–700), line height (0.9–2.0) and
+  ligatures with a live preview and **Reset**. Kordexa does not bundle fonts; unavailable families
+  fall back through CSS font stacks (availability is a best-effort heuristic). Because xterm.js
+  uses fixed character cells, ligatures are limited and never change remote bytes.
+- Enable or disable **Semantic highlighting** to visually decorate network interfaces, MAC/IP
+  addresses, speeds, protocols, state words and warnings/errors in the visible viewport. This is
+  display-only and does not alter bytes, ANSI output, copying or terminal input.
+- Change interface display scale (75–175%). Zoom is applied immediately, saved, and terminals are
+  refitted automatically with aligned cursor/cell metrics across tabs.
+- **Settings → Updates** shows the current version, latest version, last-checked and
+  release-published timestamps, an **automatic update check** toggle (at most once every 24 hours),
+  **Check for Updates**, conditional **Update Now** / **Later** actions, release notes, download
+  progress and errors. **Update Now** asks for confirmation, warns when active terminal sessions
+  will be disconnected, verifies the signed package, installs and restarts. Dismissing with
+  **Later** suppresses repeat notices for that version. Update checks and installs never fake
+  success and refuse unsigned or non-newer releases.
 - **View → Zoom In / Zoom Out / Reset Zoom** (or `Ctrl/Cmd+Shift+=`, `Ctrl/Cmd+Shift+-`,
   `Ctrl/Cmd+Shift+0`) scale the entire interface.
 - `Ctrl/Cmd++` / `Ctrl/Cmd+-` / `Ctrl/Cmd+0` adjust the terminal font size only.
-- `Ctrl/Cmd+F` opens the find overlay for the active terminal; `Escape` closes it.
+- `Ctrl/Cmd+F` opens the find overlay for the active terminal; `Escape` closes it. The overlay
+  also shows the bounded native captured-output match count from Rust.
 - `Ctrl/Cmd+B` toggles the sidebar, `Ctrl/Cmd+J` toggles the bottom notes panel, `Ctrl/Cmd+N` opens
   New Session, `Ctrl/Cmd+Shift+O` opens Quick Connect and `Ctrl/Cmd+W` closes the active tab.
 - `Ctrl/Cmd+Tab` / `Ctrl/Cmd+Shift+Tab` switch tabs.

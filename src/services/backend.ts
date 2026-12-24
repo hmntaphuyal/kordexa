@@ -18,6 +18,7 @@ import type {
   SessionFolder,
 } from '../types/session';
 import type { Theme } from '../types/theme';
+import type { UpdaterSnapshot } from '../types/updater';
 import type {
   CreateGroupResult,
   GroupInvitation,
@@ -45,12 +46,24 @@ export interface AppSettings {
   theme: Theme | null;
   terminalFontSize: number | null;
   uiScale: number | null;
+  terminalFontFamily: string | null;
+  terminalFontWeight: number | null;
+  terminalLineHeight: number | null;
+  terminalLigatures: boolean | null;
+  semanticHighlighting: boolean | null;
+  automaticUpdateChecks: boolean | null;
 }
 
 export interface AppSettingsPatch {
   theme?: Theme;
   terminalFontSize?: number;
   uiScale?: number;
+  terminalFontFamily?: string;
+  terminalFontWeight?: number;
+  terminalLineHeight?: number;
+  terminalLigatures?: boolean;
+  semanticHighlighting?: boolean;
+  automaticUpdateChecks?: boolean;
 }
 
 interface SessionPayload {
@@ -155,15 +168,27 @@ export async function getAppInfo(): Promise<AppInfo> {
   }
 }
 
+const EMPTY_APP_SETTINGS: AppSettings = {
+  theme: null,
+  terminalFontSize: null,
+  uiScale: null,
+  terminalFontFamily: null,
+  terminalFontWeight: null,
+  terminalLineHeight: null,
+  terminalLigatures: null,
+  semanticHighlighting: null,
+  automaticUpdateChecks: null,
+};
+
 export async function getAppSettings(): Promise<AppSettings> {
   if (!isTauri()) {
-    return { theme: null, terminalFontSize: null, uiScale: null };
+    return { ...EMPTY_APP_SETTINGS };
   }
   try {
     return await invoke<AppSettings>('get_app_settings');
   } catch (error) {
     console.warn('Unable to load application settings from SQLite.', getErrorMessage(error));
-    return { theme: null, terminalFontSize: null, uiScale: null };
+    return { ...EMPTY_APP_SETTINGS };
   }
 }
 
@@ -284,6 +309,81 @@ export async function telnetResize(
 export async function telnetDisconnect(connectionId: string): Promise<void> {
   requireDesktopBackend();
   await invoke('telnet_disconnect', { connectionId });
+}
+
+export interface TerminalSearchMatch {
+  offset: number;
+  line: number;
+  column: number;
+  preview: string;
+}
+
+export interface TerminalSearchResult {
+  query: string;
+  totalMatches: number;
+  returnedMatches: number;
+  truncated: boolean;
+  scannedBytes: number;
+  droppedBytes: number;
+  matches: TerminalSearchMatch[];
+}
+
+/** Searches the bounded native output history without changing remote bytes. */
+export async function terminalSearch(
+  connectionId: string,
+  query: string,
+  caseSensitive = false,
+  maxResults = 50,
+): Promise<TerminalSearchResult> {
+  requireDesktopBackend();
+  return invoke<TerminalSearchResult>('terminal_search', {
+    connectionId,
+    query,
+    caseSensitive,
+    maxResults,
+  });
+}
+
+// --- Secure signed updates ---
+
+function fallbackUpdaterSnapshot(): UpdaterSnapshot {
+  return {
+    currentVersion: FALLBACK_APP_INFO.version,
+    state: 'idle',
+    update: null,
+    progress: null,
+    error: null,
+    lastCheckedAtMs: null,
+  };
+}
+
+export async function getUpdaterStatus(): Promise<UpdaterSnapshot> {
+  if (!isTauri()) {
+    return fallbackUpdaterSnapshot();
+  }
+  return invoke<UpdaterSnapshot>('updater_status');
+}
+
+/** Checks the HTTPS release manifest. Never installs anything on its own. */
+export async function checkForUpdates(): Promise<UpdaterSnapshot> {
+  if (!isTauri()) {
+    return {
+      ...fallbackUpdaterSnapshot(),
+      state: 'up-to-date',
+      lastCheckedAtMs: Date.now(),
+    };
+  }
+  return invoke<UpdaterSnapshot>('updater_check');
+}
+
+/**
+ * Downloads, verifies the updater signature and installs the release found by
+ * the previous check. Passing `force` confirms that active sessions may be
+ * disconnected when Kordexa restarts; the backend rejects otherwise.
+ */
+export async function downloadAndInstallUpdate(force = false): Promise<UpdaterSnapshot> {
+  requireDesktopBackend();
+  return invoke<UpdaterSnapshot>('updater_download_and_install', { force });
 }
 
 // --- Per-TACACS Credential Manager ---

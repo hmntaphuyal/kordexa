@@ -9,3 +9,4 @@ pub mod settings;
 pub mod sync;
 pub mod tacacs;
 pub mod telnet;
+pub mod updater;

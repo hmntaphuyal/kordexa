@@ -1,7 +1,7 @@
 # Windows Build and NSIS Installer
 
-Kordexa v0.3.2 ships an x64 Windows installer built with Microsoft's MSVC toolchain and Tauri 2's
-NSIS bundler.
+Kordexa v0.4.0 provides an x64 Windows installer built with Microsoft's MSVC toolchain and Tauri
+2's NSIS bundler, plus a signed updater `.sig` file when release signing secrets are configured.
 
 ## Native Windows prerequisites
 
@@ -36,7 +36,7 @@ node scripts/stage-artifacts.mjs windows
 
 Outputs:
 
-- Tauri bundle: `src-tauri\target\release\bundle\nsis\Kordexa_0.3.2_x64-setup.exe`
+- Tauri bundle: `src-tauri\target\release\bundle\nsis\Kordexa_0.4.0_x64-setup.exe`
 - Public staged artifact: `artifacts\Kordexa-Setup-x64.exe`
 - Checksum file: `artifacts\SHA256SUMS.txt`
 
@@ -47,7 +47,7 @@ The staging script copies Tauri's versioned installer to the stable release file
 
 - Installer: NSIS `.exe`, x64 application target (`x86_64-pc-windows-msvc`)
 - Product name: `Kordexa`
-- Version: `0.3.2` (verified against `package.json`, Cargo metadata and lockfiles)
+- Version: `0.4.0` (verified against `package.json`, Cargo metadata and lockfiles)
 - Install mode: `currentUser` (per-user install, no administrator prompt by default)
 - Languages: English; language selector disabled
 - Compression: LZMA
@@ -57,7 +57,10 @@ The staging script copies Tauri's versioned installer to the stable release file
   requires internet access only when the runtime is absent
 - Downgrades: disabled (`allowDowngrades: false`)
 - License page: repository Apache-2.0 `LICENSE`
-- Updater artifacts: disabled (`createUpdaterArtifacts: false`)
+- Updater artifacts: disabled by default in the base config (`createUpdaterArtifacts: false`);
+  release builds pass `--config src-tauri/tauri.updater.conf.json` only when
+  `TAURI_SIGNING_PRIVATE_KEY` is set, producing `Kordexa-Setup-x64.exe.sig` alongside the
+  installer
 
 Uninstall is registered in Windows **Settings → Apps → Kordexa** and removes installed files,
 Start Menu shortcuts and install metadata for the current user. Application data and Windows
@@ -70,7 +73,8 @@ Native Windows installation, uninstallation and runtime testing **must** be perf
 Windows 10/11 x64 machine or VM before describing a release as Windows-verified. Minimum checks:
 
 1. Verify the SHA-256 checksum against `SHA256SUMS.txt` and confirm the installer is named
-   `Kordexa-Setup-x64.exe`. The installer is unsigned; note any SmartScreen warning. A SHA-256
+   `Kordexa-Setup-x64.exe` and (for release builds) `.sig`. The installer has no Authenticode
+signature; note any SmartScreen warning. A SHA-256
    checksum is an integrity check, not a digital signature.
 2. Run the installer as a standard user; confirm install location, Start Menu shortcut and
    uninstall entry.
@@ -94,16 +98,18 @@ Windows 10/11 x64 machine or VM before describing a release as Windows-verified.
 ## Automated Windows build (recommended release path)
 
 `.github/workflows/build-windows.yml` runs on `windows-latest` using the native MSVC toolchain,
-builds only the NSIS bundle, stages `Kordexa-Setup-x64.exe`, validates its generated
-`SHA256SUMS.txt` entry and uploads it as a workflow artifact. The tagged release workflow calls
+builds only the NSIS bundle, enables updater signing when `TAURI_SIGNING_PRIVATE_KEY` is provided
+by the release workflow, stages `Kordexa-Setup-x64.exe` plus `.sig`, validates its generated
+`SHA256SUMS.txt` entry and uploads them as workflow artifacts. The tagged release workflow calls
 it, verifies all three installers are present (`.deb`, `.rpm`, `.exe`), regenerates/verifies
 `SHA256SUMS.txt` for those actual artifacts, and publishes the staged installer together with the
-Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. The v0.3.2 release includes the RPM and Windows installer. The published Windows installer has
+Linux `.deb`, `.rpm` and `SHA256SUMS.txt`. The v0.4.0 release includes the RPM and Windows installer. The published Windows installer has
 not been installed or runtime-tested on Windows; run the checklist
 below on a native Windows machine or VM before describing Windows as verified.
 
 This is the reliable release path because it uses native MSVC/Windows SDK/NSIS tooling and leaves
-runtime verification to a Windows runner or machine. The published installer is unsigned; verify
+runtime verification to a Windows runner or machine. The installer has no Authenticode signature
+(OS code signing is not configured) but tagged releases include a Tauri updater `.sig`; verify
 its SHA-256 digest against the release `SHA256SUMS.txt` (a checksum, not a digital signature).
 
 ## Linux-to-Windows cross-compilation investigation
@@ -133,7 +139,7 @@ npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis \
 ```
 
 Local result: Tauri reported `Finished 1 bundle` and produced
-`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.3.2_x64-setup.exe`
+`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.4.0_x64-setup.exe`
 (3.50 MiB), staged as `artifacts/Kordexa-Setup-x64.exe`. `file` identifies it as a PE32
 executable (NSIS self-extracting archive), and `7z l` lists the installer payload (`kordexa.exe`
 plus NSIS plugins). The link step emitted LNK4099 warnings because the downloaded CRT libraries

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import { MOD_KEY, shortcut } from '../../services/platform';
-import type { Theme } from '../../types/theme';
+import { isDarkTheme, type Theme } from '../../types/theme';
 import {
   BoltIcon,
   KeyIcon,
@@ -188,7 +188,7 @@ export function MenuBar({
           dividerBefore: true,
         },
         {
-          label: theme === 'dark' ? 'Use Light Theme' : 'Use Dark Theme',
+          label: isDarkTheme(theme) ? 'Use Kordexa Light Theme' : 'Use Kordexa Dark Theme',
           onSelect: onToggleTheme,
           dividerBefore: true,
         },

@@ -39,6 +39,10 @@ const replacements = {
   DEB_NAME: byKey.deb,
   RPM_NAME: byKey.rpm,
   EXE_NAME: byKey.exe,
+  DEB_SIG: `${byKey.deb}.sig`,
+  RPM_SIG: `${byKey.rpm}.sig`,
+  EXE_SIG: `${byKey.exe}.sig`,
+  MANIFEST_NAME: specs.manifestName,
 };
 
 let notes = readFileSync(source, 'utf8');
@@ -65,6 +69,11 @@ const checks = [
   [
     'SHA-256 checksum vs digital-signature explanation',
     /SHA-?256/i.test(notes) && /digital signature/i.test(notes),
+  ],
+  ['updater manifest mention', notes.includes(specs.manifestName)],
+  [
+    'signed updater signature explanation',
+    /\.sig\b/.test(notes) && /(signed updater|updater signature)/i.test(notes),
   ],
 ];
 const failed = checks.filter(([, ok]) => !ok).map(([label]) => label);

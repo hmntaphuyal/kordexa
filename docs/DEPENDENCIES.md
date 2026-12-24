@@ -30,7 +30,9 @@ and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | `tauri-build` | Tauri build script helpers (build dependency) | MIT OR Apache-2.0 |
 | `tauri-plugin-dialog` | Native save/open dialogs invoked from Rust commands | Apache-2.0 OR MIT |
 | `tauri-plugin-opener` | Open/reveal the app-data folder via the OS file manager from Rust | Apache-2.0 OR MIT |
-| `serde` | Serialization for typed commands | MIT OR Apache-2.0 |
+| `serde`, `serde_json` | Serialization for typed commands and updater manifest/events | MIT OR Apache-2.0 |
+| `semver` | Update version comparison/validation | MIT OR Apache-2.0 |
+| `tauri-plugin-updater` | Signed HTTPS update checks/downloads/install and public-key verification | Apache-2.0 OR MIT |
 | `rusqlite` (`bundled`, `backup`) | SQLite persistence and online backup API via bundled SQLite | MIT |
 | `keyring` | OS credential manager integration (Secret Service, Credential Manager, Keychain) | MIT OR Apache-2.0 |
 | `keyring-core` | Cross-store credential enumeration for positively owned Kordexa cleanup | MIT OR Apache-2.0 |

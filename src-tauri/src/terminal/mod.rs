@@ -18,7 +18,7 @@ pub mod state;
 
 pub use events::{EventSink, TerminalEvent};
 pub use manager::TerminalManager;
-pub use output::TerminalOutputSnapshot;
+pub use output::{TerminalOutputSnapshot, TerminalSearchResult};
 pub use session::{
     ConnectRequest, ConnectTarget, ResolvedTerminalConfig, TerminalConfig, TerminalCredentials,
     TerminalSessionSnapshot,

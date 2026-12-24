@@ -1,6 +1,6 @@
-# Security Review — Kordexa v0.3.2
+# Security Review — Kordexa v0.4.0
 
-Review date: 2026-12-20. Scope: source tree, dependency locks, Tauri configuration/capabilities,
+Review date: 2026-12-24 (v0.4.0 review refresh). Scope: source tree, dependency locks, Tauri configuration/capabilities,
 SQLite and credential handling, Telnet/TACACS/sync code, logging, error handling, filesystem and
 network boundaries, and build/release scripts. Findings are reported honestly; this is a pre-1.0
 review, not a penetration test or formal certification.
@@ -9,7 +9,7 @@ review, not a penetration test or formal certification.
 
 No high-severity vulnerability was identified in the application code. Dependency vulnerability
 scans completed with **0 known vulnerabilities** in npm production dependencies and **0
-vulnerabilities** reported by `cargo audit` for 445 locked crates (three unmaintained-crate
+vulnerabilities** reported by `cargo audit` for 505 locked crates (three unmaintained-crate
 warnings are noted below). No `unsafe` Rust is present in Kordexa's own code. The main residual
 risks are inherent to Telnet (plaintext protocol) and the experimental/unfinished sync transport
 (plaintext TCP with symmetric HMAC signing).
@@ -20,7 +20,7 @@ risks are inherent to Telnet (plaintext protocol) and the experimental/unfinishe
 | --- | --- | --- |
 | npm production audit | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | npm full audit | `npm audit` | 0 vulnerabilities |
-| Rust advisory scan | `cargo audit --file src-tauri/Cargo.lock` | 0 vulnerabilities; 3 warnings (`zbus_names`, `zvariant`, `zvariant_derive` flagged unmaintained, RUSTSEC-2026-0370/0371/0372, no fixed upgrade available; Linux keyring/D-Bus transitive crates) |
+| Rust advisory scan | `cargo audit --file src-tauri/Cargo.lock` (v0.4.0, 505 locked crates) | 0 vulnerabilities; 3 allowed warnings (`zbus_names`, `zvariant`, `zvariant_derive` flagged unmaintained, RUSTSEC-2026-0370/0371/0372, no fixed upgrade available; Linux keyring/D-Bus transitive crates) |
 
 Mitigation for unmaintained warnings: these crates are transitive through the platform keyring
 backend, not called directly by Kordexa. Track upstream keyring/zbus releases and update the
@@ -52,8 +52,18 @@ D-Bus serialization; no known exploit advisory is attached.
   retained for React inline style attributes; it does not permit inline script execution.
 - The dev CSP adds only localhost Vite HMR (`ws://localhost:1420`, `http://localhost:1420`) and is
   used only in development.
-- Updater artifacts are intentionally disabled (`createUpdaterArtifacts: false`). No updater
-  signing keys or endpoints are configured.
+- `tauri-plugin-updater` 2.14.1 is configured in `src-tauri/tauri.conf.json` with only the
+  updater public key embedded (the private key is generated and kept outside Git, for example
+  `~/.config/kordexa/updater-signing.key` with restrictive permissions, and supplied to tagged
+  workflows only via GitHub Actions secrets). The endpoint is the HTTPS GitHub Releases static
+  manifest `https://github.com/hmntaphuyal/kordexa/releases/latest/download/update-manifest.json`;
+  `requireSignedVersion` is enabled, downgrades are disabled and Windows install mode is passive.
+  Ordinary CI/local builds keep `createUpdaterArtifacts: false` and require no signing secrets;
+  tagged release builds enable signing only when the secret is present and fail fast in the
+  release verification job when `TAURI_SIGNING_PRIVATE_KEY` is missing.
+- The app has no frontend HTTP/updater permissions; update network operations and installs run
+  in Rust commands. Release workflow uploads `.sig` files and `update-manifest.json`, validates
+  versions/signatures/checksums before publication and never bypasses TLS or signature checks.
 - Capability schema files under `src-tauri/gen/schemas/` are generated and ignored.
 
 ## Frontend security
@@ -65,9 +75,11 @@ D-Bus serialization; no known exploit advisory is attached.
   as a source.
 - Typed IPC wrappers in `src/services/backend.ts`; inputs are validated again in Rust. Error
   messages are mapped to typed strings without exposing stack traces or SQL.
-- Browser storage (`localStorage`) is used only for non-secret UI preferences: theme, font size,
-  display scale, window geometry, sidebar/notes layout and session notes text. Passwords and TACACS
-  send strings are never written to `localStorage` or `sessionStorage`.
+- Browser storage (`localStorage`) is used only for non-secret UI preferences: theme preference,
+  terminal font family/size/weight/line-height/ligatures, semantic highlighting, update-check
+  preference and dismissed-version marker, display scale, window geometry, sidebar/notes layout
+  and session notes text. Passwords and TACACS send strings are never written to `localStorage`
+  or `sessionStorage`.
 - No frontend network requests (`fetch`, `WebSocket`, `XMLHttpRequest`) exist; networking is only
   in Rust commands.
 - Notes text and user labels are rendered through React escaping; no raw HTML injection path was
@@ -77,7 +89,10 @@ D-Bus serialization; no known exploit advisory is attached.
 
 - The application writes only its SQLite database (and SQLite WAL/SHM files) under Tauri's
   `app.path().app_data_dir()` (`kordexa.db`), creating the directory on startup. Database path is
-  not supplied by the frontend.
+  not supplied by the frontend. During an explicit updater install, Tauri's updater plugin
+  downloads the signed package to platform-managed temporary storage, verifies it against the
+  embedded public key and invokes the OS package/installer path; Kordexa does not expose a
+  generic temp-file or shell command over IPC.
 - No arbitrary file open/read/write command is exposed. TACACS import content is passed as text
   over IPC (bounded to 5 MiB / 5000 entries in Rust); no import path is read directly by Rust.
 - Temporary files are used only in Rust tests via `tempfile::tempdir()`; production code creates
@@ -92,10 +107,22 @@ D-Bus serialization; no known exploit advisory is attached.
 
 - **Telnet** (`src-tauri/src/terminal/`, protocol under `src-tauri/src/terminal/protocol/telnet/`):
   direct TCP connections only to user-supplied host/port from typed commands; terminal IDs
-  validated; ordered input queue; bounded per-session native output retention and events;
-  secret-free session metadata (transient credentials are redacted from debug output); clean
-  shutdown on disconnect/window exit. Telnet is plaintext by protocol. The UI keeps a non-blocking warning in
-  the status bar and terminal notice; sessions do not silently claim encryption.
+  validated; ordered bounded 256-command input queue with conflict backpressure and 2 MiB pending
+  write cap; batched bounded output (8 KiB / 20 ms flush, 1 MiB retained per session) and bounded
+  native search without exposing full history; secret-free session metadata (transient
+  credentials are redacted from debug output); clean shutdown on disconnect/window exit, restore,
+  reset or updater install. Telnet is plaintext by protocol. The UI keeps a non-blocking warning
+  in the status bar and terminal notice; sessions do not silently claim encryption.
+- **In-app updater** (`src-tauri/src/updater.rs`): requires an HTTPS manifest URL, a strictly
+  newer semantic version and a non-empty minisign signature; plugin `requireSignedVersion`
+  checks the signed trusted-comment version, downgrades are rejected and downloaded bytes are
+  verified again with `update.verify` immediately before install. Checks are serialized with an
+  in-flight guard, bounded by a 25 s check timeout and 600 s download timeout, and progress emits
+  are throttled. Release notes are capped at 16,000 characters. Installing requires explicit
+  confirmation when terminal sessions are active, warns that sessions will disconnect, shuts down
+  terminals and restarts; failure/verification errors are surfaced instead of faking success.
+  Signed `.sig` metadata is used only by the updater and embedded public key; the private key is
+  never shipped or committed.
 - **Global Sync transport** (`src-tauri/src/sync/transport.rs`): async TCP JSON-line listener/client
   with 10 s timeout and 32 MiB frame cap, HMAC-bound device auth token, and a background Owner
   join-request receiver bound to all interfaces on the first free port in `47120..=47139`. The
@@ -165,8 +192,10 @@ D-Bus serialization; no known exploit advisory is attached.
 ## Input validation and error handling
 
 - Rust validates names/hosts/control characters, port 1–65535, timeouts 1–3600 s, terminal types,
-  font size 11–20, UI scale 75–175%, theme values, folder existence/cycles, secret lengths and sync
-  roles/permissions.
+  font family/weight/line-height/ligatures, semantic highlighting and automatic-update settings,
+  font size 11–20, UI scale 75–175%, named theme values (legacy `dark`/`light` normalized),
+  folder existence/cycles, secret lengths and sync roles/permissions. Search queries are bounded
+  to 256 characters and result counts to the requested limit (server cap 200).
 - Typed `AppError` variants serialize `{ code, message }`; error messages avoid raw SQL and
   secrets. `unwrap`/`expect` are avoided on production paths (reviewed; test code uses them).
 - Sync package import validates format/schema/group ID/duplicate IDs/non-syncable entries/integrity
@@ -179,20 +208,27 @@ D-Bus serialization; no known exploit advisory is attached.
   (`contents: read` for CI/build, `contents: write` only on the release publish job). The publish
   job verifies exact expected assets and checksums before publishing a draft release, and refuses
   duplicate or incomplete releases.
-- Release tags are verified against all five version sources before building. `SHA256SUMS.txt`
-  is generated deterministically from only the actual expected release installers, fails when an
+- Release tags are verified against all five version sources before building. Tagged releases
+  require updater signing secrets, build signed installers plus `.sig` files, generate and
+  validate `update-manifest.json` against the exact release tag/URLs/targets and signed version,
+  and publish only after draft asset verification. `SHA256SUMS.txt` is generated deterministically
+  from only the actual expected release installers, `.sig` files and manifest, fails when an
   expected artifact is missing, and is re-hashed for verification; release notes explain that
-  SHA-256 checksums are integrity checks, not digital signatures.
+  SHA-256 checksums are integrity checks, not digital signatures, and distinguish Tauri updater
+  signatures from OS code signing.
 - RPM packaging was built and metadata/payload-validated on Debian and in CI on Ubuntu 24.04 with
   normalized `0755`/`0644` root-owned file modes, and the RPM build job runs with read-only
-  permissions. The RPM is published in the v0.3.2 release. The validator prefers `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
+  permissions. The RPM can be built and validated with the same tooling. The validator prefers
+  `rpm2archive -n` + `tar` and falls back to `rpm2cpio` + `cpio`
   only when the extracted payload is complete, avoiding Ubuntu 24.04's `rpm2cpio` status quirk.
   Native Fedora/RHEL-family runtime testing remains pending. Release build jobs run with read-only
   permissions and limit `contents: write` to the verification/upload job.
-- Builds are unsigned in v0.3.2 and current development builds. Windows SmartScreen and Linux
-  package/repository signing (including RPM/GPG signing) are not configured; no signing claim is
-  made. Users should verify SHA-256 checksums from the official GitHub Release page before
-  running installers.
+- Tagged release builds include Tauri updater signatures (`update-manifest.json` + `.sig`) but
+  OS code signing is still not configured: Windows Authenticode and Linux package/repository
+  (GPG) signing are absent, so SmartScreen/package tools may warn. Ordinary local/CI builds
+  without signing secrets remain unsigned and produce no updater `.sig` files. Users should
+  verify SHA-256 checksums from the official GitHub Release page before running installers and
+  rely on the embedded updater key only for in-app signature verification.
 - The repository is checked for secrets, local machine paths, build outputs and databases before
   release. No credentials were found in the tracked tree.
 
@@ -200,7 +236,8 @@ D-Bus serialization; no known exploit advisory is attached.
 
 1. Replace symmetric sync package signing with per-device Ed25519 keys and put TLS 1.3 in front of
    any peer transport before exposing remote sync.
-2. Add code signing/notarization and an update channel with signed manifests.
+2. Add OS code signing/notarization (Windows Authenticode, GPG package signing, macOS) and
+   finish native Windows/Fedora runtime verification of the signed updater flow.
 3. Add fuzzing/property tests for Telnet negotiation, TACACS parsers and sync package
    deserialization, and a dependency-review bot/CI job.
 4. Revisit `style-src 'unsafe-inline'` if the UI can eliminate inline style props.

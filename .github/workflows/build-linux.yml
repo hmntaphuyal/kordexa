@@ -3,6 +3,11 @@ name: Build Linux
 on:
   workflow_dispatch:
   workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -32,19 +37,29 @@ jobs:
       - run: npm run typecheck
       - run: node scripts/check-versions.mjs
       - name: Build and stage Debian package
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bash scripts/build-linux.sh --skip-install deb
       - name: Validate Debian package artifact
         run: |
           node scripts/validate-artifacts.mjs artifacts --allow-partial
           VERSION="$(node -p "require('./package.json').version")"
           test -f "artifacts/Kordexa_${VERSION}_amd64.deb"
+          if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+            test -s "artifacts/Kordexa_${VERSION}_amd64.deb.sig"
+          fi
           dpkg-deb -I "artifacts/Kordexa_${VERSION}_amd64.deb"
           dpkg-deb -c "artifacts/Kordexa_${VERSION}_amd64.deb"
           (cd artifacts && sha256sum -c SHA256SUMS.txt)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: kordexa-linux-deb
-          path: artifacts/Kordexa_*.deb
+          path: |
+            artifacts/Kordexa_*.deb
+            artifacts/Kordexa_*.deb.sig
           if-no-files-found: error
 
   linux-rpm:
@@ -75,17 +90,27 @@ jobs:
       - run: npm run typecheck
       - run: node scripts/check-versions.mjs
       - name: Build and stage RPM package
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bash scripts/build-linux.sh --skip-install rpm
       - name: Validate RPM package artifact
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           node scripts/validate-artifacts.mjs artifacts --allow-partial
           VERSION="$(node -p "require('./package.json').version")"
           RPM_RELEASE="$(node -p "require('./src-tauri/tauri.conf.json').bundle.linux.rpm.release || '1'")"
           test -f "artifacts/Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm"
+          if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+            test -s "artifacts/Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm.sig"
+          fi
           bash scripts/validate-rpm.sh "artifacts/Kordexa-${VERSION}-${RPM_RELEASE}.x86_64.rpm"
           (cd artifacts && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: kordexa-linux-rpm
-          path: artifacts/Kordexa-*.rpm
+          path: |
+            artifacts/Kordexa-*.rpm
+            artifacts/Kordexa-*.rpm.sig
           if-no-files-found: error

@@ -1,10 +1,15 @@
 # Dependency Licence Review
 
-Review date: 2026-12-21 (Kordexa v0.1.0)
+Review date: 2026-12-21 (Kordexa v0.1.0); v0.4.0 lockfile update noted 2026-12-24
 
 This review covers all resolved npm and Rust dependencies at the v0.1.0 locks
 (`package-lock.json`, `src-tauri/Cargo.lock`). It is a licence inventory and compliance assessment,
-not legal advice; maintainers should re-run the checks whenever dependencies change.
+not legal advice; maintainers should re-run the checks whenever dependencies change. The v0.4.0
+locks (`package-lock.json` and 505-crate `src-tauri/Cargo.lock`) add `tauri-plugin-updater`
+(Apache-2.0 OR MIT), `semver` (MIT OR Apache-2.0) and `serde_json` (MIT OR Apache-2.0) plus
+their permissive transitive dependencies; the historical v0.1.0 licence distribution tables below
+are retained as the baseline and should be regenerated with the commands at the end for a full
+line-by-line inventory.
 
 ## Method
 
@@ -94,7 +99,7 @@ found.
 On Linux, GTK 3, WebKitGTK, JavaScriptCoreGTK and libsoup 3 are dynamic system libraries supplied
 by the distribution (LGPL-2.1+ / BSD-style) and are not bundled in the repository, `.deb` or `.rpm`
 payload's application code. The `.deb` declares runtime package dependencies on
-`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging is published in the v0.3.2 release using
+`libwebkit2gtk-4.1-0` and `libgtk-3-0`. RPM packaging is published in the v0.4.0 release using
 the same dependency graph; the RPM declares
 runtime package dependencies on `webkit2gtk4.1`, `javascriptcoregtk4.1`, `gtk3`, `libsoup3`,
 `glib2`, `gdk-pixbuf2`, `cairo`, `dbus-libs`, `libgcc` and `glibc`. No additional bundled

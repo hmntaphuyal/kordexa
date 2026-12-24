@@ -14,6 +14,23 @@ pub const MIN_FONT_SIZE: i64 = 11;
 pub const MAX_FONT_SIZE: i64 = 20;
 pub const MIN_UI_SCALE: i64 = 75;
 pub const MAX_UI_SCALE: i64 = 175;
+pub const MIN_LINE_HEIGHT: f64 = 0.9;
+pub const MAX_LINE_HEIGHT: f64 = 2.0;
+pub const ALLOWED_TERMINAL_FONT_FAMILIES: &[&str] = &[
+    "system",
+    "jetbrains-mono",
+    "fira-code",
+    "cascadia-mono",
+    "dejavu-sans-mono",
+    "liberation-mono",
+];
+pub const ALLOWED_TERMINAL_FONT_WEIGHTS: &[i64] = &[300, 400, 500, 600, 700];
+pub const ALLOWED_THEMES: &[&str] = &[
+    "kordexa-dark",
+    "kordexa-light",
+    "classic-terminal",
+    "high-contrast",
+];
 
 pub struct ValidatedFolderInput {
     pub name: String,
@@ -242,18 +259,43 @@ pub fn validate_credential_secret(secret: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-type ValidatedSettingsPatch = (Option<String>, Option<u32>, Option<u32>);
+#[derive(Debug, Default)]
+pub struct ValidatedSettingsPatch {
+    pub theme: Option<String>,
+    pub terminal_font_size: Option<u32>,
+    pub ui_scale: Option<u32>,
+    pub terminal_font_family: Option<String>,
+    pub terminal_font_weight: Option<u32>,
+    pub terminal_line_height: Option<f64>,
+    pub terminal_ligatures: Option<bool>,
+    pub semantic_highlighting: Option<bool>,
+    pub automatic_update_checks: Option<bool>,
+}
+
+pub fn normalize_theme_value(value: &str) -> Option<&'static str> {
+    match value.trim() {
+        // Legacy v0.3.x theme identifiers are migrated to the named palettes.
+        "dark" | "kordexa-dark" => Some("kordexa-dark"),
+        "light" | "kordexa-light" => Some("kordexa-light"),
+        "classic-terminal" => Some("classic-terminal"),
+        "high-contrast" => Some("high-contrast"),
+        _ => None,
+    }
+}
 
 pub fn validate_settings_patch(
     patch: &AppSettingsPatch,
 ) -> Result<ValidatedSettingsPatch, AppError> {
     let theme = match &patch.theme {
-        Some(value) if value == "dark" || value == "light" => Some(value.clone()),
-        Some(_) => {
-            return Err(AppError::Validation(
-                "Theme must be either 'dark' or 'light'.".to_string(),
-            ));
-        }
+        Some(value) => match normalize_theme_value(value) {
+            Some(normalized) => Some(normalized.to_string()),
+            None => {
+                return Err(AppError::Validation(format!(
+                    "Theme must be one of: {}.",
+                    ALLOWED_THEMES.join(", ")
+                )));
+            }
+        },
         None => None,
     };
     let font_size = match patch.terminal_font_size {
@@ -274,5 +316,49 @@ pub fn validate_settings_patch(
         }
         None => None,
     };
-    Ok((theme, font_size, ui_scale))
+    let terminal_font_family = match &patch.terminal_font_family {
+        Some(value) if ALLOWED_TERMINAL_FONT_FAMILIES.contains(&value.as_str()) => {
+            Some(value.clone())
+        }
+        Some(_) => {
+            return Err(AppError::Validation(format!(
+                "Terminal font family must be one of: {}.",
+                ALLOWED_TERMINAL_FONT_FAMILIES.join(", ")
+            )));
+        }
+        None => None,
+    };
+    let terminal_font_weight = match patch.terminal_font_weight {
+        Some(value) if ALLOWED_TERMINAL_FONT_WEIGHTS.contains(&value) => Some(value as u32),
+        Some(_) => {
+            return Err(AppError::Validation(
+                "Terminal font weight must be 300, 400, 500, 600 or 700.".to_string(),
+            ));
+        }
+        None => None,
+    };
+    let terminal_line_height = match patch.terminal_line_height {
+        Some(value)
+            if value.is_finite() && (MIN_LINE_HEIGHT..=MAX_LINE_HEIGHT).contains(&value) =>
+        {
+            Some((value * 100.0).round() / 100.0)
+        }
+        Some(_) => {
+            return Err(AppError::Validation(format!(
+                "Terminal line height must be between {MIN_LINE_HEIGHT} and {MAX_LINE_HEIGHT}."
+            )));
+        }
+        None => None,
+    };
+    Ok(ValidatedSettingsPatch {
+        theme,
+        terminal_font_size: font_size,
+        ui_scale,
+        terminal_font_family,
+        terminal_font_weight,
+        terminal_line_height,
+        terminal_ligatures: patch.terminal_ligatures,
+        semantic_highlighting: patch.semantic_highlighting,
+        automatic_update_checks: patch.automatic_update_checks,
+    })
 }

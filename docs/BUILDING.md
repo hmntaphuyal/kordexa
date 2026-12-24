@@ -8,10 +8,10 @@ backend. Builds are reproducible from the committed `package-lock.json` and
 
 | Host | Release output | Status |
 | --- | --- | --- |
-| Ubuntu/Debian x64 | `Kordexa_0.3.2_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.3.2 release |
-| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.3.2-1.x86_64.rpm` | Published in the v0.3.2 release; built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
-| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; the v0.3.2 release includes the Windows installer, but it has not been installed or runtime-tested on Windows |
-| macOS | Source only | Not packaged or tested for v0.3.2 |
+| Ubuntu/Debian x64 | `Kordexa_0.4.0_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.4.0 release |
+| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.4.0-1.x86_64.rpm` | Published in the v0.4.0 release; built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
+| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; the v0.4.0 release includes the Windows installer, but it has not been installed or runtime-tested on Windows |
+| macOS | Source only | Not packaged or tested for v0.4.0 |
 
 ## Prerequisites
 
@@ -52,15 +52,16 @@ frontend build above is useful when validating the frontend independently.
 | Command | Purpose |
 | --- | --- |
 | `node scripts/check-versions.mjs` | Verifies `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json` versions agree |
-| `node scripts/check-versions.mjs --tag v0.3.2` | Also verifies a release tag matches the project version |
+| `node scripts/check-versions.mjs --tag v0.4.0` | Also verifies a release tag matches the project version |
 | `./scripts/verify.sh` | Runs version check, lint, typecheck, production frontend build, `cargo fmt --check`, clippy and Rust tests |
-| `./scripts/build-linux.sh [deb\|rpm\|all] [--skip-install]` | Runs `npm ci` (unless skipped), verifies versions and builds/stages the selected Linux package(s); default is `deb` |
+| `./scripts/build-linux.sh [deb\|rpm\|all] [--skip-install]` | Runs `npm ci` (unless skipped), verifies versions and builds/stages the selected Linux package(s); default is `deb`. When `TAURI_SIGNING_PRIVATE_KEY` is set, enables `createUpdaterArtifacts` and stages the `.sig` file; otherwise remains unsigned |
 | `bash scripts/validate-rpm.sh [path]` | Validates an RPM's metadata, exact payload, runtime dependencies, file modes/ownership, desktop entry, license/notices and internal digests using rpm query tools with a temporary rpmdb; runs `rpmlint` when available |
 | `pwsh ./scripts/build-windows.ps1` | Runs `npm ci`, verifies versions and builds/stages `Kordexa-Setup-x64.exe` on Windows |
 | `node scripts/stage-artifacts.mjs <deb\|linux\|rpm\|windows\|exe>` | Copies the built installer into `artifacts/` under its expected public release filename (fails on a filename mismatch) and updates `artifacts/SHA256SUMS.txt` for known artifacts present |
-| `node scripts/checksums.mjs artifacts [--strict]` | Regenerates `SHA256SUMS.txt` from the three expected release artifacts only, fails if any expected artifact is missing, verifies hashes, and with `--strict` rejects unrelated entries |
-| `node scripts/validate-artifacts.mjs [dir] [--allow-partial]` | Checks exact expected filenames/presence, rejects unexpected files, and requires all three artifacts unless `--allow-partial` is used |
-| `node scripts/render-release-notes.mjs v<version> [out]` | Renders versioned release notes (or `docs/release-notes/TEMPLATE.md`) and checks required sections/install commands/checksum-signing wording |
+| `node scripts/checksums.mjs artifacts [--strict]` | Regenerates `SHA256SUMS.txt` from the expected installers plus any present `.sig` files/`update-manifest.json` for the current version, fails if any expected installer is missing, verifies hashes, and with `--strict` rejects unrelated entries |
+| `node scripts/validate-artifacts.mjs [dir] [--allow-partial] [--release]` | Checks exact expected filenames/presence, rejects unexpected files, validates updater `.sig` files/manifest when present, and requires all installers (plus `.sig` files and `update-manifest.json` with `--release`) |
+| `node scripts/generate-update-manifest.mjs [dir] --tag v<version> --repository owner/repo --notes-file <file>` | Generates and validates the Tauri static updater manifest from staged installers and `.sig` files |
+| `node scripts/render-release-notes.mjs v<version> [out]` | Renders versioned release notes (or `docs/release-notes/TEMPLATE.md`) and checks required sections/install commands/updater-manifest/signature and checksum wording |
 
 Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored by Git.
 
@@ -68,16 +69,17 @@ Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored 
 
 | Platform | Public filename | Tauri bundle source |
 | --- | --- | --- |
-| Linux x64 (Debian/Ubuntu) | `Kordexa_0.3.2_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
-| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.3.2-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
+| Linux x64 (Debian/Ubuntu) | `Kordexa_0.4.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
+| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.4.0-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
 | Windows x64 | `Kordexa-Setup-x64.exe` | `src-tauri/target/release/bundle/nsis/` |
 
 The staging script verifies that Tauri's generated `.deb`, `.rpm` and NSIS filenames exactly
 match the expected public names (the Windows workflow copies Tauri's
-`Kordexa_0.3.2_x64-setup.exe` to `Kordexa-Setup-x64.exe`). The RPM is built and validated by the
-current Linux build/RPM jobs and is published in the v0.3.2 release; see
-[RPM_PACKAGING.md](RPM_PACKAGING.md). `SHA256SUMS.txt` covers only the actual expected installers
-for the current version and fails if an expected installer is missing.
+`Kordexa_0.4.0_x64-setup.exe` to `Kordexa-Setup-x64.exe`). Signed builds also produce
+`<installer>.sig` files for each installer; tagged releases add `update-manifest.json` generated
+from those signatures. `SHA256SUMS.txt` covers the actual expected installers, `.sig` files and
+manifest for the current version and fails if an expected installer is missing. See
+[RPM_PACKAGING.md](RPM_PACKAGING.md) and [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 
 ## Icon regeneration
 
@@ -105,7 +107,7 @@ An experimental Linux-to-Windows path was investigated using:
 
 Local result: using LLVM 19, `cargo-xwin` 0.25.0, NSIS 3.11 (`makensis`) and Tauri 2's NSIS
 bundler, the cross-build produced a valid PE32 NSIS installer
-(`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.3.2_x64-setup.exe`,
+(`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Kordexa_0.4.0_x64-setup.exe`,
 staged as `artifacts/Kordexa-Setup-x64.exe`). It was structurally inspected (`file`, `7z`) but
 **not installed or executed on Windows**. Cross-compilation does not replace native Windows
 install/uninstall and runtime testing, so it is not used for published Windows releases. See
@@ -119,4 +121,7 @@ install/uninstall and runtime testing, so it is not used for published Windows r
 - RPM output inherits source file modes; `scripts/build-linux.sh` uses `umask 022` and normalizes
   packaged input permissions (`0755` executable, `0644` data) so local umasks do not leak into the
   package.
-- Do not commit build directories, generated installers, local databases, logs or machine paths.
+- Do not commit build directories, generated installers, `.sig` files, updater signing private
+  keys, local databases, logs or machine paths. Tagged release builds require
+  `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) as GitHub
+  Actions secrets; ordinary local/CI builds stay unsigned without keys.

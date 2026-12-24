@@ -4,23 +4,37 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 
 import { getAppSettings, updateAppSettings } from '../services/backend';
-import type { Theme } from '../types/theme';
+import {
+  isDarkTheme,
+  normalizeThemeId,
+  type Theme,
+  type ThemePreference,
+} from '../types/theme';
 
-export type ThemePreference = 'system' | 'dark' | 'light';
+export type { ThemePreference } from '../types/theme';
 
 const THEME_PREFERENCE_KEY = 'kordexa.theme.preference';
 
 function systemTheme(): Theme {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return 'dark';
+    return 'kordexa-dark';
   }
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'kordexa-light'
+    : 'kordexa-dark';
+}
+
+function normalizePreference(value: unknown): ThemePreference | null {
+  if (value === 'system') {
+    return 'system';
+  }
+  return normalizeThemeId(value);
 }
 
 function readStoredPreference(): ThemePreference | null {
   try {
-    const stored = window.localStorage.getItem(THEME_PREFERENCE_KEY);
-    if (stored === 'system' || stored === 'dark' || stored === 'light') {
+    const stored = normalizePreference(window.localStorage.getItem(THEME_PREFERENCE_KEY));
+    if (stored !== null) {
       return stored;
     }
   } catch {
@@ -32,7 +46,7 @@ function readStoredPreference(): ThemePreference | null {
 export interface UseThemeResult {
   /** Resolved theme used by components and the terminal palette. */
   theme: Theme;
-  /** User preference: system (default), dark or light. */
+  /** User preference: system (default) or one of the named themes. */
   preference: ThemePreference;
   setPreference: (preference: ThemePreference) => void;
   toggleTheme: () => void;
@@ -54,7 +68,7 @@ export function useTheme(): UseThemeResult {
       return;
     }
     const media = window.matchMedia('(prefers-color-scheme: light)');
-    const update = () => setOsTheme(media.matches ? 'light' : 'dark');
+    const update = () => setOsTheme(media.matches ? 'kordexa-light' : 'kordexa-dark');
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
@@ -67,14 +81,11 @@ export function useTheme(): UseThemeResult {
         return;
       }
       // A local preference (including "system") always wins. The SQLite value
-      // is only used to migrate an existing explicit theme on first launch.
-      if (
-        !userChangedRef.current &&
-        storedPreference.current === null &&
-        (settings.theme === 'dark' || settings.theme === 'light')
-      ) {
-        storedPreference.current = settings.theme;
-        setPreferenceState(settings.theme);
+      // is used to migrate an existing explicit theme on first launch.
+      const migrated = normalizeThemeId(settings.theme);
+      if (!userChangedRef.current && storedPreference.current === null && migrated) {
+        storedPreference.current = migrated;
+        setPreferenceState(migrated);
       }
       hydratedRef.current = true;
     });
@@ -88,7 +99,7 @@ export function useTheme(): UseThemeResult {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
-    root.style.colorScheme = theme;
+    root.style.colorScheme = isDarkTheme(theme) ? 'dark' : 'light';
 
     try {
       window.localStorage.setItem(THEME_PREFERENCE_KEY, preference);
@@ -99,7 +110,7 @@ export function useTheme(): UseThemeResult {
     if (isTauri()) {
       // Keep the native title bar in sync with the resolved app theme.
       void getCurrentWindow()
-        .setTheme(theme)
+        .setTheme(isDarkTheme(theme) ? 'dark' : 'light')
         .catch(() => undefined);
     }
     if (hydratedRef.current) {
@@ -117,7 +128,7 @@ export function useTheme(): UseThemeResult {
   const toggleTheme = useCallback(() => {
     userChangedRef.current = true;
     hydratedRef.current = true;
-    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    const next: Theme = isDarkTheme(theme) ? 'kordexa-light' : 'kordexa-dark';
     storedPreference.current = next;
     setPreferenceState(next);
   }, [theme]);

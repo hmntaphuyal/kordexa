@@ -521,59 +521,132 @@ fn settings_roundtrip_and_validation() {
     assert!(defaults.theme.is_none());
     assert!(defaults.terminal_font_size.is_none());
     assert!(defaults.ui_scale.is_none());
+    assert!(defaults.terminal_font_family.is_none());
+    assert!(defaults.terminal_font_weight.is_none());
+    assert!(defaults.terminal_line_height.is_none());
+    assert!(defaults.terminal_ligatures.is_none());
+    assert!(defaults.semantic_highlighting.is_none());
+    assert!(defaults.automatic_update_checks.is_none());
 
     let updated = service
         .update_app_settings(AppSettingsPatch {
             theme: Some("light".to_string()),
             terminal_font_size: Some(15),
             ui_scale: Some(125),
+            terminal_font_family: Some("jetbrains-mono".to_string()),
+            terminal_font_weight: Some(500),
+            terminal_line_height: Some(1.35),
+            terminal_ligatures: Some(true),
+            semantic_highlighting: Some(true),
+            automatic_update_checks: Some(false),
         })
         .expect("settings should update");
-    assert_eq!(updated.theme.as_deref(), Some("light"));
+    assert_eq!(updated.theme.as_deref(), Some("kordexa-light"));
     assert_eq!(updated.terminal_font_size, Some(15));
     assert_eq!(updated.ui_scale, Some(125));
+    assert_eq!(
+        updated.terminal_font_family.as_deref(),
+        Some("jetbrains-mono")
+    );
+    assert_eq!(updated.terminal_font_weight, Some(500));
+    assert_eq!(updated.terminal_line_height, Some(1.35));
+    assert_eq!(updated.terminal_ligatures, Some(true));
+    assert_eq!(updated.semantic_highlighting, Some(true));
+    assert_eq!(updated.automatic_update_checks, Some(false));
 
     let partial = service
         .update_app_settings(AppSettingsPatch {
-            theme: None,
             terminal_font_size: Some(17),
-            ui_scale: None,
+            ..Default::default()
         })
         .expect("partial settings should update");
-    assert_eq!(partial.theme.as_deref(), Some("light"));
+    assert_eq!(partial.theme.as_deref(), Some("kordexa-light"));
     assert_eq!(partial.terminal_font_size, Some(17));
     assert_eq!(partial.ui_scale, Some(125));
+    assert_eq!(
+        partial.terminal_font_family.as_deref(),
+        Some("jetbrains-mono")
+    );
+    assert_eq!(partial.terminal_ligatures, Some(true));
+    assert_eq!(partial.semantic_highlighting, Some(true));
+    assert_eq!(partial.automatic_update_checks, Some(false));
 
     let invalid_theme = service
         .update_app_settings(AppSettingsPatch {
             theme: Some("neon".to_string()),
-            terminal_font_size: None,
-            ui_scale: None,
+            ..Default::default()
         })
         .expect_err("invalid theme should fail");
     assert!(matches!(invalid_theme, AppError::Validation(_)));
 
     let invalid_font = service
         .update_app_settings(AppSettingsPatch {
-            theme: None,
             terminal_font_size: Some(21),
-            ui_scale: None,
+            ..Default::default()
         })
         .expect_err("invalid font size should fail");
     assert!(matches!(invalid_font, AppError::Validation(_)));
 
     let invalid_scale = service
         .update_app_settings(AppSettingsPatch {
-            theme: None,
-            terminal_font_size: None,
             ui_scale: Some(250),
+            ..Default::default()
         })
         .expect_err("invalid display scale should fail");
     assert!(matches!(invalid_scale, AppError::Validation(_)));
+
+    let invalid_family = service
+        .update_app_settings(AppSettingsPatch {
+            terminal_font_family: Some("comic-sans".to_string()),
+            ..Default::default()
+        })
+        .expect_err("invalid font family should fail");
+    assert!(matches!(invalid_family, AppError::Validation(_)));
+
+    let invalid_weight = service
+        .update_app_settings(AppSettingsPatch {
+            terminal_font_weight: Some(450),
+            ..Default::default()
+        })
+        .expect_err("invalid font weight should fail");
+    assert!(matches!(invalid_weight, AppError::Validation(_)));
+
+    let invalid_line_height = service
+        .update_app_settings(AppSettingsPatch {
+            terminal_line_height: Some(2.5),
+            ..Default::default()
+        })
+        .expect_err("invalid line height should fail");
+    assert!(matches!(invalid_line_height, AppError::Validation(_)));
+
     let unchanged = service.get_app_settings().expect("settings should load");
-    assert_eq!(unchanged.theme.as_deref(), Some("light"));
+    assert_eq!(unchanged.theme.as_deref(), Some("kordexa-light"));
     assert_eq!(unchanged.terminal_font_size, Some(17));
     assert_eq!(unchanged.ui_scale, Some(125));
+    assert_eq!(
+        unchanged.terminal_font_family.as_deref(),
+        Some("jetbrains-mono")
+    );
+    assert_eq!(unchanged.terminal_font_weight, Some(500));
+    assert_eq!(unchanged.terminal_line_height, Some(1.35));
+    assert_eq!(unchanged.terminal_ligatures, Some(true));
+    assert_eq!(unchanged.semantic_highlighting, Some(true));
+    assert_eq!(unchanged.automatic_update_checks, Some(false));
+
+    let palette = service
+        .update_app_settings(AppSettingsPatch {
+            theme: Some("high-contrast".to_string()),
+            ..Default::default()
+        })
+        .expect("high contrast theme should be accepted");
+    assert_eq!(palette.theme.as_deref(), Some("high-contrast"));
+    let classic = service
+        .update_app_settings(AppSettingsPatch {
+            theme: Some("classic-terminal".to_string()),
+            ..Default::default()
+        })
+        .expect("classic terminal theme should be accepted");
+    assert_eq!(classic.theme.as_deref(), Some("classic-terminal"));
 }
 
 #[test]
@@ -600,6 +673,12 @@ fn data_persists_across_database_reopen() {
                 theme: Some("dark".to_string()),
                 terminal_font_size: Some(16),
                 ui_scale: Some(110),
+                terminal_font_family: Some("dejavu-sans-mono".to_string()),
+                terminal_font_weight: Some(600),
+                terminal_line_height: Some(1.4),
+                terminal_ligatures: Some(false),
+                semantic_highlighting: Some(true),
+                automatic_update_checks: Some(true),
             })
             .expect("settings should update");
         (folder.id, session.id)
@@ -639,9 +718,18 @@ fn data_persists_across_database_reopen() {
         Some(secret.to_string())
     );
     let settings = reopened.get_app_settings().expect("settings should load");
-    assert_eq!(settings.theme.as_deref(), Some("dark"));
+    assert_eq!(settings.theme.as_deref(), Some("kordexa-dark"));
     assert_eq!(settings.terminal_font_size, Some(16));
     assert_eq!(settings.ui_scale, Some(110));
+    assert_eq!(
+        settings.terminal_font_family.as_deref(),
+        Some("dejavu-sans-mono")
+    );
+    assert_eq!(settings.terminal_font_weight, Some(600));
+    assert_eq!(settings.terminal_line_height, Some(1.4));
+    assert_eq!(settings.terminal_ligatures, Some(false));
+    assert_eq!(settings.semantic_highlighting, Some(true));
+    assert_eq!(settings.automatic_update_checks, Some(true));
 }
 
 #[test]

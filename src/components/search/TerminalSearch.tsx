@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import type { ISearchOptions } from '@xterm/addon-search';
 
+import { terminalSearch } from '../../services/backend';
 import { readSearchDecorations } from '../../terminal/terminalTheme';
 import type { TerminalHandle } from '../../types/terminal';
 import type { Theme } from '../../types/theme';
@@ -10,6 +11,7 @@ import { ArrowDownIcon, ArrowUpIcon, SearchIcon, XIcon } from '../common/icons';
 
 interface TerminalSearchProps {
   terminal: TerminalHandle | null;
+  connectionId: string | null;
   theme: Theme;
   open: boolean;
   onClose: () => void;
@@ -38,9 +40,20 @@ function buildSearchOptions(incremental: boolean): ISearchOptions {
  * case-insensitive matching, highlighted matches, count and navigation.
  * Opened with Ctrl/Cmd+F and dismissed with Escape.
  */
-export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearchProps) {
+export function TerminalSearch({
+  terminal,
+  connectionId,
+  theme,
+  open,
+  onClose,
+}: TerminalSearchProps) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<MatchState>(NO_MATCHES);
+  const [historyMatches, setHistoryMatches] = useState<{
+    total: number;
+    truncated: boolean;
+    scannedBytes: number;
+  } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -66,6 +79,37 @@ export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearc
 
     return () => subscription.dispose();
   }, [terminal]);
+
+  // Also query the bounded native captured-output buffer. This complements
+  // xterm's rendered-buffer search without receiving or modifying the stream.
+  useEffect(() => {
+    if (!open || query.length === 0 || !connectionId) {
+      setHistoryMatches(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void terminalSearch(connectionId, query, false, 100)
+        .then((result) => {
+          if (!cancelled) {
+            setHistoryMatches({
+              total: result.totalMatches,
+              truncated: result.truncated,
+              scannedBytes: result.scannedBytes,
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setHistoryMatches(null);
+          }
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [connectionId, open, query]);
 
   useEffect(() => {
     if (!open || !terminal) {
@@ -168,6 +212,15 @@ export function TerminalSearch({ terminal, theme, open, onClose }: TerminalSearc
           spellCheck={false}
           autoComplete="off"
         />
+        {query.length > 0 && historyMatches && historyMatches.total > 0 ? (
+          <span
+            className="terminal-find__history"
+            title={`${historyMatches.total}${historyMatches.truncated ? '+' : ''} match(es) in the bounded native captured output (${historyMatches.scannedBytes} bytes scanned)`}
+          >
+            {historyMatches.total}
+            {historyMatches.truncated ? '+' : ''} captured
+          </span>
+        ) : null}
         <span
           className={`terminal-find__count${
             query.length > 0 && matches.count === 0 ? ' terminal-find__count--empty' : ''

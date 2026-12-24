@@ -11,6 +11,7 @@ mod tacacs;
 mod terminal;
 #[cfg(test)]
 mod tests;
+mod updater;
 mod validation;
 
 use std::sync::Arc;
@@ -47,8 +48,9 @@ use commands::{
     },
     telnet::{
         telnet_connect, telnet_disconnect, telnet_resize, telnet_send_input, terminal_list,
-        terminal_read_output,
+        terminal_read_output, terminal_search,
     },
+    updater::{updater_check, updater_download_and_install, updater_status},
 };
 use credentials::{CredentialStore, OsCredentialStore};
 use database::Database;
@@ -61,6 +63,7 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let database = Database::open(&data_dir.join("kordexa.db"))?;
@@ -137,6 +140,10 @@ pub fn run() {
             telnet_disconnect,
             terminal_list,
             terminal_read_output,
+            terminal_search,
+            updater_status,
+            updater_check,
+            updater_download_and_install,
             list_tacacs,
             create_tacacs,
             update_tacacs,

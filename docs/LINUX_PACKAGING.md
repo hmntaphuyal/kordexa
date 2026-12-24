@@ -1,6 +1,6 @@
 # Linux Packaging and Desktop Icon Integration
 
-Kordexa v0.3.2 publishes Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux.
+Kordexa v0.4.0 publishes Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux.
 Both packages are built with the shared Tauri 2 configuration in `src-tauri/tauri.conf.json`; see
 [LINUX_BUILD.md](LINUX_BUILD.md) and [RPM_PACKAGING.md](RPM_PACKAGING.md) for build, inspection
 and verification commands.
@@ -49,11 +49,11 @@ Debian packages handle the desktop entry, icons and `/usr/bin/kordexa` automatic
 
 ## Current packaging scope
 
-- **Debian `.deb`**: Active, published in the v0.3.2 release, and built by
+- **Debian `.deb`**: Active, published in the v0.4.0 release, and built by
   `scripts/build-linux.sh` and `.github/workflows/build-linux.yml`. The staged artifact for the
-  current version is `artifacts/Kordexa_0.3.2_amd64.deb`.
-- **Fedora/RHEL-family `.rpm`**: Published in the v0.3.2 release as
-  `Kordexa-0.3.2-1.x86_64.rpm`; built and metadata/payload-validated in CI on Ubuntu 24.04 and
+  current version is `artifacts/Kordexa_0.4.0_amd64.deb`.
+- **Fedora/RHEL-family `.rpm`**: Published in the v0.4.0 release as
+  `Kordexa-0.4.0-1.x86_64.rpm`; built and metadata/payload-validated in CI on Ubuntu 24.04 and
   locally on Debian, but not yet runtime-tested on Fedora/RHEL-family. The separate RPM CI job
   installs no Fedora/RHEL tooling; Tauri's Rust RPM bundler produces the package. See
   [RPM_PACKAGING.md](RPM_PACKAGING.md).

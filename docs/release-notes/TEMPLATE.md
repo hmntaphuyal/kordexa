@@ -18,7 +18,9 @@ when no version-specific file exists.
 | Linux x64 — Debian/Ubuntu | [`{{DEB_NAME}}`](https://github.com/hmntaphuyal/kordexa/releases/download/{{TAG}}/{{DEB_NAME}}) | `sudo apt install ./{{DEB_NAME}}` |
 | Linux x64 — Fedora / RHEL-family | [`{{RPM_NAME}}`](https://github.com/hmntaphuyal/kordexa/releases/download/{{TAG}}/{{RPM_NAME}}) | `sudo dnf install ./{{RPM_NAME}}` (Fedora releases with `webkit2gtk4.1`, or EL10-family with EPEL 10) |
 | Windows x64 | [`{{EXE_NAME}}`](https://github.com/hmntaphuyal/kordexa/releases/download/{{TAG}}/{{EXE_NAME}}) | Run the per-user NSIS installer; WebView2 bootstrapper downloads when WebView2 is missing. See [WINDOWS_BUILD.md](https://github.com/hmntaphuyal/kordexa/blob/{{TAG}}/docs/WINDOWS_BUILD.md) |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/{{TAG}}/SHA256SUMS.txt) | Verify downloaded files before installing |
+| Signed updater metadata | [`{{MANIFEST_NAME}}`](https://github.com/hmntaphuyal/kordexa/releases/download/{{TAG}}/{{MANIFEST_NAME}}) | Static HTTPS manifest with per-platform installer URLs and signatures |
+| Updater signatures | `{{DEB_SIG}}`, `{{RPM_SIG}}`, `{{EXE_SIG}}` | Signed updater signature files referenced by `{{MANIFEST_NAME}}` |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/{{TAG}}/SHA256SUMS.txt) | Verify installers, signatures and manifest before installing |
 
 All releases are listed on the version-independent
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest).
@@ -48,12 +50,15 @@ runtime verification details.
 
 ## Verify downloads and signing status
 
-All Kordexa builds in this release are **unsigned**: no code-signing certificates, Authenticode,
-GPG package signatures or Linux repository signing are configured. Windows SmartScreen or package
-tools may warn that the publisher is unknown; do not treat a warning as proof that a download is
+Release builds include Tauri updater signatures (`.sig`) and `{{MANIFEST_NAME}}` verified by the
+embedded updater public key. OS-level code signing is **not** configured: no Authenticode, GPG
+package signature or Linux repository signing is present, so Windows SmartScreen or package tools
+may warn that the publisher is unknown. Ordinary local/CI builds without signing secrets remain
+**unsigned** and have no updater `.sig` files; do not treat a warning as proof that a download is
 safe.
 
-`SHA256SUMS.txt` contains SHA-256 hashes for the release installers only. On Linux, download the
+`SHA256SUMS.txt` contains SHA-256 hashes for the release installers, updater `.sig` files and
+`{{MANIFEST_NAME}}`. On Linux, download the
 installers and checksum file into one directory and run:
 
 ```bash
@@ -69,7 +74,8 @@ Windows PowerShell, compare:
 
 with the matching line in `SHA256SUMS.txt`. A SHA-256 checksum verifies file integrity and that
 the bytes match the published checksum file; it is **not** a digital signature and does not prove
-who built or signed the artifact. Download release assets from the official GitHub Release page.
+who built or signed the artifact. The updater `.sig` file is a Tauri minisign signature verified
+by the app, not an OS code-signing certificate or GPG package signature. Download release assets from the official GitHub Release page.
 
 ## Known limitations
 

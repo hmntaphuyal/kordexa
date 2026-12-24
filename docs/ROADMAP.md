@@ -17,7 +17,8 @@ notes; it does not imply every operating system or desktop distribution has been
 | 9. Per-TACACS Credential Sync Control | Reusable TACACS manager, OS keyring storage, `Sync` checkbox (default on), backend export/sync exclusion, login autofill, Send String | **Complete** |
 | 10. Production Hardening & Desktop Polish | Dense native-style UI, display scale, theme overrides, keyboard shortcuts, error mapping, cleanup, packaging checks | **Complete** |
 | 11. TACACS Import & Connection Polish | Right-click TACACS bar Add/Import context menu, TACACS button-bar text import with keyring storage and preview, About in status bar, automatic saved/temporary connections, toolbar Reconnect | **Complete** |
-| 12. Public Release Readiness | CI/build/release workflows, version/checksum/artifact scripts, Apache-2.0 notices, dependency/security/performance reviews, Linux `.deb`, Linux `.rpm` and Windows NSIS packaging | **Complete through v0.3.2** (see release verification notes for built/installed/tested boundaries); v0.3.2 publishes the Linux `.deb`, Linux `.rpm` and Windows NSIS installer, with RPM built and metadata/payload-validated in CI and locally and native Fedora/RHEL-family runtime testing still pending |
+| 12. Public Release Readiness | CI/build/release workflows, version/checksum/artifact scripts, Apache-2.0 notices, dependency/security/performance reviews, Linux `.deb`, Linux `.rpm` and Windows NSIS packaging | **Complete** (see release verification notes for built/installed/tested boundaries); native Fedora/RHEL-family runtime testing still pending |
+| 13. Bounded Terminal Core, Themes, Fonts & Signed Updater | Bounded input/output queues and batched output, retained native search, semantic highlighting, four named themes, terminal font customization, signed `tauri-plugin-updater` integration with manifest/signature release automation | **Implemented and covered by Rust/script/UI checks in v0.4.0**; native Fedora/RHEL/Windows runtime and end-to-end published-update installation remain environment-dependent verification items |
 
 ## Milestone notes
 
@@ -41,19 +42,26 @@ notes; it does not imply every operating system or desktop distribution has been
   and added a direct toolbar Reconnect action.
 - **Milestone 12** added reproducible build/verification scripts, GitHub Actions CI/build/release
   workflows, Apache-2.0/third-party notices, security/licence/performance reviews and Linux/Windows
-  installer packaging. RPM packaging for Fedora/RHEL-family is included in v0.3.2 with CI/local
-  metadata and payload validation; native Fedora/RHEL-family runtime validation remains pending.
+  installer packaging. RPM packaging for Fedora/RHEL-family has CI/local metadata and payload
+  validation; native Fedora/RHEL-family runtime validation remains pending.
+- **Milestone 13 (v0.4.0)** moved terminal I/O and lifecycle further into Rust with bounded queues,
+  batched output and native search, added non-destructive semantic highlighting, four named themes,
+  terminal font family/weight/line-height/ligature settings with live preview, and signed in-app
+  updater support with verified release `.sig` files and `update-manifest.json` generation.
 
 ## Future enhancements
 
 - SSH, serial and additional protocols behind the existing session abstraction.
-- Backend-captured terminal history and cross-session universal search; regex/filtered search and
-  optional device-specific live search commands triggered only by explicit user action.
+- Cross-session universal search across bounded backend-captured output; regex/filtered search and
+  optional device-specific live search commands triggered only by explicit user action. Per-session
+  bounded native search is implemented in v0.4.0.
 - Automatic LAN/Internet sync discovery, NAT traversal, relays, TLS 1.3 transport, Ed25519
   per-device signatures and VPN integration.
 - Native Fedora/RHEL-family runtime validation (install, launch, upgrade and removal on Fedora
   and EPEL 10-family systems) of the published RPM package (see
   [RPM_PACKAGING.md](RPM_PACKAGING.md)).
-- Signed Windows/macOS release packaging, notarization and automatic updates (updater artifacts
-  are intentionally disabled in v0.3.2).
+- OS-level code signing for Windows/macOS (Authenticode, notarization) and Apple packaging; Tauri
+  updater signing, `.sig` artifacts, `update-manifest.json` and in-app updates are implemented in
+  v0.4.0. End-to-end update installation from a published signed release still needs target-OS
+  verification once a newer signed release exists.
 - Native Windows/macOS runtime verification and installer validation on clean machines.

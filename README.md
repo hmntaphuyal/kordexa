@@ -10,22 +10,22 @@ Kordexa is licensed under the [Apache License 2.0](LICENSE).
 
 ## Project status
 
-Kordexa is at **v0.3.2 (pre-1.0)**. This maintenance release fixes TACACS import of
-double-escaped Send Strings such as `enable\\n<password>\\n`: imported escapes are normalized
-to `\n` and both forms play back as separate Enter keypresses. It builds on v0.3.1's TACACS
-Send String newline playback and Edit TACACS visibility fixes, plus v0.3.0's native Rust terminal
-core, silent Windows clipboard integration, reliable terminal input ordering and Backspace
-handling, and stale-version cache fix. The Linux `.deb` and `.rpm` packages are built and
-validated locally and in CI; the Windows NSIS installer is built on the native Windows GitHub
-Actions runner. The RPM has not yet been installed or runtime-tested on a Fedora/RHEL-family
-system, and the Windows installer has not yet been installed or runtime-tested on Windows. See
-the platform status below, [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and
-[docs/ROADMAP.md](docs/ROADMAP.md) for the exact verification boundary.
+Kordexa is at **v0.4.0 (pre-1.0)**. This release expands the native Rust terminal ownership
+with bounded input/output queues, batched output, retained native search and resource cleanup;
+adds a signed in-app updater, four named themes, terminal font family/weight/line-height/ligature
+customization with live preview, and non-destructive semantic highlighting for network terms and
+states. The Linux `.deb` and `.rpm` packages and Windows NSIS installer are built by the release
+workflow with signed updater `.sig` files and `update-manifest.json`; OS code signing
+(Authenticode/GPG/repository signing) is still not configured. Native Fedora/RHEL-family runtime,
+Windows install/runtime and end-to-end installation of a published newer signed update remain
+environment-dependent verification boundaries. See the platform status below,
+[docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)
+for exact status.
 
 | Platform | Packaging | Verification / publication status |
 | --- | --- | --- |
-| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built locally, package metadata inspected, release binary launched under Xvfb and smoke-tested**; published in the v0.3.2 release; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
-| Linux x64 (Fedora/RHEL-family) | `.rpm` (Tauri bundle) | **Published in the v0.3.2 release**; built with Tauri's Rust RPM bundler and metadata/payload-validated in CI on Ubuntu 24.04 and locally on Debian; **not runtime-tested on Fedora/RHEL-family**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
+| Linux x64 (Debian/Ubuntu) | `.deb` (Tauri bundle) | **Built locally with updater signing and metadata/checksum validated**; see [docs/LINUX_BUILD.md](docs/LINUX_BUILD.md) |
+| Linux x64 (Fedora/RHEL-family) | `.rpm` (Tauri bundle) | Built with Tauri's Rust RPM bundler and metadata/payload-validated in CI on Ubuntu 24.04 and locally on Debian; **not runtime-tested on Fedora/RHEL-family**; see [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) |
 | Windows x64 | NSIS `Kordexa-Setup-x64.exe` | Built on the native Windows GitHub Actions runner; **not installed or runtime-tested on Windows**. Native Windows install/uninstall/runtime verification remains pending |
 | macOS | Source build only (no release package) | Not packaged or tested |
 
@@ -73,9 +73,18 @@ the platform status below, [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and
 - **Terminal UX**: xterm.js with Fit, Search and Unicode 11 addons, one independent terminal per
   tab, active-terminal find with case-insensitive highlighting, draggable tabs, resizable
   sidebar and notes panel, clipboard-friendly selection and keyboard shortcuts.
-- **Appearance and accessibility**: system/dark/light themes, terminal font size (11–20 px),
-  whole-interface display scale (75–175%), CSS-variable theming, semantic dialogs/menus, focus
-  handling and the About dialog in the status bar.
+- **Appearance and accessibility**: System, Kordexa Dark, Kordexa Light, Classic Terminal and
+  High Contrast themes; terminal font family, size (11–20 px), weight (300–700), line height
+  (0.9–2.0) and ligature toggle with live preview/reset; whole-interface display scale
+  (75–175%); CSS-variable theming; bounded viewport semantic highlighting for interfaces, MAC/IP
+  addresses, speeds, protocols, states and warnings/errors without modifying terminal bytes;
+  semantic dialogs/menus, focus handling and the About dialog in the status bar. Theme/font
+  changes apply live without reconnecting sessions; legacy `dark`/`light` values migrate.
+- **Signed in-app updater**: manual and automatic (24-hour) update checks with current/latest
+  version display, timestamps, release notes, download progress, conditional **Update Now** /
+  **Later** actions, active-session restart warning, accessible errors and mandatory signature
+  verification through the embedded public key. Updates install only from a newer signed HTTPS
+  release manifest; dismissed versions do not repeat notices.
 - **Global Configuration Sync local workflows**: create/join groups, role-based approvals,
   member management, explicit version publishing with integrity/signature validation, full and
   incremental JSON package export, preview/apply import, version restore, tombstones, peer
@@ -101,15 +110,15 @@ the platform status below, [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) and
   an end-user workflow. The transport is currently plaintext TCP and uses symmetric HMAC-SHA256
   signing; do not expose it to untrusted networks.
 
-### Planned or experimental (not part of the v0.3.2 feature guarantee)
+### Planned or experimental (not part of the v0.4.0 feature guarantee)
 
 - SSH, serial and additional protocols behind the session abstraction.
 - Backend-captured terminal history and cross-session universal search; regex search and
   optional device-specific live search actions.
 - Automatic LAN/Internet sync discovery, NAT traversal, relays, TLS 1.3 transport, Ed25519
   per-device signatures and VPN integration.
-- Signed Windows/macOS release packaging and automatic updates (updater artifacts are
-  intentionally disabled in v0.3.2).
+- OS-level code signing (Windows Authenticode, GPG package/repository signing) and macOS
+  packaging/signing; signed updater artifacts and in-app updates are implemented in v0.4.0.
 - Native Fedora/RHEL-family runtime validation of the published RPM package (see
   [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md)).
 
@@ -121,25 +130,28 @@ customer names, private addresses or confidential device information.
 
 ## Downloads and installation
 
-The v0.3.2 GitHub Release contains the Debian package, Fedora/RHEL-family RPM, Windows NSIS
-installer and SHA-256 checksums. Use the version-independent [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest)
+The v0.4.0 GitHub Release contains the Debian package, Fedora/RHEL-family RPM, Windows NSIS
+installer, their signed updater `.sig` files, `update-manifest.json` and SHA-256 checksums. Use
+the version-independent [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest)
 to find the current release.
 
 | Platform | Download | Notes |
 | --- | --- | --- |
-| Linux x64 — Debian/Ubuntu | [`Kordexa_0.3.2_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa_0.3.2_amd64.deb) | Published v0.3.2 asset; `sudo apt install ./Kordexa_0.3.2_amd64.deb` |
-| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.3.2-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-0.3.2-1.x86_64.rpm) | Published v0.3.2 asset; `sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm`; built and metadata/payload-validated, not yet runtime-tested on Fedora/RHEL-family |
-| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/Kordexa-Setup-x64.exe) | Published v0.3.2 NSIS per-user installer built on native Windows CI; not runtime-tested on Windows |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.3.2/SHA256SUMS.txt) | Covers the actual v0.3.2 release assets only |
+| Linux x64 — Debian/Ubuntu | [`Kordexa_0.4.0_amd64.deb`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/Kordexa_0.4.0_amd64.deb) | `sudo apt install ./Kordexa_0.4.0_amd64.deb`; updater signature `.deb.sig` |
+| Linux x64 — Fedora/RHEL-family | [`Kordexa-0.4.0-1.x86_64.rpm`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/Kordexa-0.4.0-1.x86_64.rpm) | `sudo dnf install ./Kordexa-0.4.0-1.x86_64.rpm`; updater signature `.rpm.sig`; built and metadata/payload-validated, not yet runtime-tested on Fedora/RHEL-family |
+| Windows x64 | [`Kordexa-Setup-x64.exe`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/Kordexa-Setup-x64.exe) | NSIS per-user installer built on native Windows CI; updater signature `.exe.sig`; not runtime-tested on Windows |
+| Updater manifest | [`update-manifest.json`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/update-manifest.json) | HTTPS static manifest with per-target URLs and updater signatures consumed by the in-app updater |
+| Checksums | [`SHA256SUMS.txt`](https://github.com/hmntaphuyal/kordexa/releases/download/v0.4.0/SHA256SUMS.txt) | Covers installers, `.sig` files and `update-manifest.json` |
 | All releases | [Latest GitHub Release](https://github.com/hmntaphuyal/kordexa/releases/latest) | Version-independent release page |
 
 ### Linux (Debian/Ubuntu x64)
 
-Download `Kordexa_0.3.2_amd64.deb` and `SHA256SUMS.txt` from the v0.3.2 release:
+Download `Kordexa_0.4.0_amd64.deb`, `Kordexa_0.4.0_amd64.deb.sig` and `SHA256SUMS.txt` from the
+v0.4.0 release:
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
-sudo apt install ./Kordexa_0.3.2_amd64.deb
+sudo apt install ./Kordexa_0.4.0_amd64.deb
 kordexa
 ```
 
@@ -157,36 +169,41 @@ install (no administrator prompt required) and creates Start Menu shortcuts. If 
 WebView2 is missing, the installer downloads the official bootstrapper and requires an internet
 connection. Uninstall from **Settings → Apps → Kordexa** or **Apps & Features**.
 
-Native Windows builds are produced by the Windows GitHub Actions workflow and the published
-`Kordexa-Setup-x64.exe` in the v0.3.2 release is built on that runner. The installer has not
-been installed or executed on Windows; run native Windows install/uninstall/runtime checks before
-treating Windows as fully verified. See [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) for build
-and verification details.
+Native Windows builds are produced by the Windows GitHub Actions workflow and the
+`Kordexa-Setup-x64.exe` in the release is built on that runner with its updater `.sig`. The
+installer has not been installed or executed on Windows; run native Windows
+install/uninstall/runtime checks before treating Windows as fully verified. See
+[docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) for build and verification details.
 
 ### Linux RPM (Fedora/RHEL-family x64)
 
-The v0.3.2 release publishes `Kordexa-0.3.2-1.x86_64.rpm`, built with Tauri's Rust RPM bundler in
+The v0.4.0 release publishes `Kordexa-0.4.0-1.x86_64.rpm`, built with Tauri's Rust RPM bundler in
 CI on Ubuntu 24.04 without requiring `rpmbuild` or Fedora/RHEL tooling. Its metadata, payload,
-dependencies, file modes and digests have been validated in CI and on Debian, but native
-Fedora/RHEL-family runtime testing (install, launch, upgrade and removal) is still pending. The
+dependencies, file modes and digests have been validated, but native Fedora/RHEL-family runtime
+testing (install, launch, upgrade and removal) is still pending. The
 RPM targets Fedora releases that provide `webkit2gtk4.1`/`javascriptcoregtk4.1` (for example
 Fedora 44/45) and RHEL/Rocky/AlmaLinux 10 with EPEL 10 enabled.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
-sudo dnf install ./Kordexa-0.3.2-1.x86_64.rpm
+sudo dnf install ./Kordexa-0.4.0-1.x86_64.rpm
 kordexa
 ```
 
 Uninstall with `sudo dnf remove kordexa`. See [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md) for
 metadata, dependencies, validation and pending runtime checks.
 
-### Unsigned builds and SHA-256 verification
+### Updater signatures, unsigned OS builds and SHA-256 verification
 
-All current Kordexa installers are **unsigned**: there is no Windows Authenticode signature, GPG
-package signature or Linux repository signing configured. Windows SmartScreen or package tools may
-warn that the publisher is unknown. `SHA256SUMS.txt` contains SHA-256 checksums for the actual
-release installers only. On Linux, download the release files into one directory and run
+Tagged release builds include **signed updater signatures** (`.sig`) and `update-manifest.json`
+verified against Kordexa's embedded Tauri public key; ordinary local/CI builds without
+`TAURI_SIGNING_PRIVATE_KEY` remain unsigned and produce no `.sig` files. The private signing key
+is not in Git; release builds require `TAURI_SIGNING_PRIVATE_KEY` and optional
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` GitHub Actions secrets. OS-level code signing (Windows
+Authenticode, GPG package signing or Linux repository signing) is not configured, so Windows
+SmartScreen or package tools may still warn that the publisher is unknown. `SHA256SUMS.txt`
+contains SHA-256 checksums for the actual release installers, `.sig` files and
+`update-manifest.json`. On Linux, download the release files into one directory and run
 `sha256sum -c SHA256SUMS.txt` (or `sha256sum -c --ignore-missing SHA256SUMS.txt` for a single
 downloaded file). On Windows PowerShell, compare
 `(Get-FileHash .\Kordexa-Setup-x64.exe -Algorithm SHA256).Hash.ToLower()` with the matching line in

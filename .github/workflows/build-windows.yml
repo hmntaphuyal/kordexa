@@ -3,6 +3,11 @@ name: Build Windows
 on:
   workflow_dispatch:
   workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -28,9 +33,24 @@ jobs:
       - run: npm run typecheck
       - run: node scripts/check-versions.mjs
       - name: Build NSIS installer
-        run: npm run tauri build -- --bundles nsis
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Host "Updater signing enabled (TAURI_SIGNING_PRIVATE_KEY is set)."
+            npm run tauri build -- --bundles nsis --config src-tauri/tauri.updater.conf.json
+          } else {
+            Write-Host "Updater signing not requested; building unsigned installer (no TAURI_SIGNING_PRIVATE_KEY)."
+            npm run tauri build -- --bundles nsis
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Stage and validate Windows installer artifact
         shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           node scripts/stage-artifacts.mjs windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -39,6 +59,10 @@ jobs:
           $artifact = "artifacts/Kordexa-Setup-x64.exe"
           if (-not (Test-Path $artifact)) { throw "Missing $artifact" }
           if ((Get-Item $artifact).Length -le 0) { throw "Empty $artifact" }
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            if (-not (Test-Path "$artifact.sig")) { throw "Missing updater signature $artifact.sig" }
+            if ((Get-Item "$artifact.sig").Length -le 0) { throw "Empty $artifact.sig" }
+          }
           $entry = Get-Content artifacts/SHA256SUMS.txt |
             Where-Object { $_ -match 'Kordexa-Setup-x64\.exe$' } |
             Select-Object -First 1
@@ -49,5 +73,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kordexa-windows-nsis
-          path: artifacts/Kordexa-Setup-x64.exe
+          path: |
+            artifacts/Kordexa-Setup-x64.exe
+            artifacts/Kordexa-Setup-x64.exe.sig
           if-no-files-found: error

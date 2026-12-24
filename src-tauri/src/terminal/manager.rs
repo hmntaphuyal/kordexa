@@ -6,13 +6,18 @@ use futures_util::future::FutureExt;
 use futures_util::select_biased;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, watch};
+use tokio::time::MissedTickBehavior;
 
 use crate::error::AppError;
 use crate::terminal::error::{connection_inactive, invalid_terminal_id, manager_unavailable};
 use crate::terminal::events::{EventSink, TerminalEvent};
 use crate::terminal::input::validate_input;
-use crate::terminal::output::{encode_output, TerminalOutputSnapshot};
+use crate::terminal::output::{
+    encode_output, TerminalOutputSnapshot, TerminalSearchResult, MAX_SEARCH_QUERY_CHARS,
+    OUTPUT_BATCH_INTERVAL_MS, OUTPUT_BATCH_MAX_BYTES,
+};
 use crate::terminal::protocol;
 use crate::terminal::session::{
     ResolvedTerminalConfig, TerminalConfig, TerminalCredentials, TerminalSession,
@@ -24,13 +29,21 @@ use crate::validation::{
     MAX_USERNAME_CHARS, MIN_TIMEOUT_SECONDS,
 };
 
+/// Maximum queued input/resize commands per terminal. Input beyond this
+/// bound is rejected instead of growing memory without limit; the frontend
+/// receives an explicit error and can retry after the remote drains output.
+pub const COMMAND_QUEUE_CAPACITY: usize = 256;
+/// Input waiting to be written to the remote socket is capped so large
+/// pastes or slow links apply backpressure to the bounded command queue.
+pub const MAX_PENDING_WRITE_BYTES: usize = 2 * 1024 * 1024;
+
 enum Command {
     Data(Vec<u8>),
     Resize(u16, u16),
 }
 
 struct TerminalEntry {
-    commands: mpsc::UnboundedSender<Command>,
+    commands: mpsc::Sender<Command>,
     cancel: watch::Sender<bool>,
     session: Arc<Mutex<TerminalSession>>,
 }
@@ -159,7 +172,7 @@ impl TerminalManager {
             saved_session_id,
             config.clone(),
         )));
-        let (command_tx, command_rx) = mpsc::unbounded_channel();
+        let (command_tx, command_rx) = mpsc::channel(COMMAND_QUEUE_CAPACITY);
         let (cancel_tx, cancel_rx) = watch::channel(false);
         {
             let mut sessions = self.sessions.lock().map_err(|_| manager_unavailable())?;
@@ -218,9 +231,13 @@ impl TerminalManager {
             (entry.commands.clone(), protocol_id)
         };
         let bytes = protocol::encode_input(&protocol_id, input)?;
-        sender
-            .send(Command::Data(bytes))
-            .map_err(|_| connection_inactive())
+        sender.try_send(Command::Data(bytes)).map_err(|error| match error {
+            TrySendError::Full(_) => AppError::Conflict(
+                "The terminal input queue is full. Wait for the remote host to catch up and try again."
+                    .to_string(),
+            ),
+            TrySendError::Closed(_) => connection_inactive(),
+        })
     }
 
     pub fn resize(&self, terminal_id: &str, cols: u16, rows: u16) -> Result<(), AppError> {
@@ -232,7 +249,10 @@ impl TerminalManager {
                 session.config.cols = cols;
                 session.config.rows = rows;
             }
-            let _ = entry.commands.send(Command::Resize(cols, rows));
+            // Resize hints are best-effort and coalesced with session state;
+            // dropping a stale hint when the queue is full is safe because the
+            // next successful resize carries the latest dimensions.
+            let _ = entry.commands.try_send(Command::Resize(cols, rows));
         }
         Ok(())
     }
@@ -305,6 +325,33 @@ impl TerminalManager {
             .ok_or_else(|| AppError::NotFound("The terminal is no longer active.".to_string()))?;
         let session = entry.session.lock().map_err(|_| manager_unavailable())?;
         Ok(session.output.snapshot())
+    }
+
+    /// Searches the bounded native output history for a terminal without
+    /// touching the remote stream or renderer bytes.
+    pub fn search_output(
+        &self,
+        terminal_id: &str,
+        query: &str,
+        case_sensitive: bool,
+        max_results: usize,
+    ) -> Result<TerminalSearchResult, AppError> {
+        if query.is_empty() {
+            return Err(AppError::Validation(
+                "Search text must not be empty.".to_string(),
+            ));
+        }
+        if query.chars().count() > MAX_SEARCH_QUERY_CHARS {
+            return Err(AppError::Validation(format!(
+                "Search text must be {MAX_SEARCH_QUERY_CHARS} characters or fewer."
+            )));
+        }
+        let sessions = self.sessions.lock().map_err(|_| manager_unavailable())?;
+        let entry = sessions
+            .get(terminal_id)
+            .ok_or_else(|| AppError::NotFound("The terminal is no longer active.".to_string()))?;
+        let session = entry.session.lock().map_err(|_| manager_unavailable())?;
+        Ok(session.output.search(query, case_sensitive, max_results))
     }
 
     #[allow(dead_code)]
@@ -477,7 +524,7 @@ async fn run_connection(
     credentials: TerminalCredentials,
     session_handle: Arc<Mutex<TerminalSession>>,
     sink: EventSink,
-    mut commands: mpsc::UnboundedReceiver<Command>,
+    mut commands: mpsc::Receiver<Command>,
     mut cancel: watch::Receiver<bool>,
     registry: Arc<Mutex<HashMap<String, TerminalEntry>>>,
 ) {
@@ -515,6 +562,18 @@ async fn run_connection(
     );
 }
 
+fn flush_output(terminal_id: &str, sink: &EventSink, pending: &mut Vec<u8>) {
+    if pending.is_empty() {
+        return;
+    }
+    let data = encode_output(pending);
+    pending.clear();
+    sink(TerminalEvent::Output {
+        connection_id: terminal_id.to_string(),
+        data,
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn connect_and_stream(
     terminal_id: &str,
@@ -522,7 +581,7 @@ async fn connect_and_stream(
     credentials: TerminalCredentials,
     sink: &EventSink,
     session_handle: &Arc<Mutex<TerminalSession>>,
-    commands: &mut mpsc::UnboundedReceiver<Command>,
+    commands: &mut mpsc::Receiver<Command>,
     cancel: &mut watch::Receiver<bool>,
 ) -> TerminalOutcome {
     if *cancel.borrow() {
@@ -612,7 +671,11 @@ async fn connect_and_stream(
     let mut login = LoginAutomation::new(credentials);
     let mut buffer = [0u8; 8192];
     let mut pending_write: Vec<u8> = Vec::new();
+    let mut pending_output: Vec<u8> = Vec::new();
     const WRITE_CHUNK_BYTES: usize = 256;
+    let mut output_flush = tokio::time::interval(Duration::from_millis(OUTPUT_BATCH_INTERVAL_MS));
+    output_flush.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let _ = output_flush.tick().await;
 
     loop {
         // Drain a small chunk when writable without ever starving reader.read()
@@ -626,6 +689,7 @@ async fn connect_and_stream(
                 Ok(_) => {}
                 Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(error) => {
+                    flush_output(terminal_id, sink, &mut pending_output);
                     return TerminalOutcome {
                         status: TerminalStatus::Error,
                         message: format!("The connection was lost while sending input: {error}"),
@@ -634,16 +698,28 @@ async fn connect_and_stream(
                 }
             }
         }
+        if pending_output.len() >= OUTPUT_BATCH_MAX_BYTES {
+            flush_output(terminal_id, sink, &mut pending_output);
+        }
 
         let writable_future = if pending_write.is_empty() {
             futures_util::future::Either::Left(std::future::pending::<std::io::Result<()>>())
         } else {
             futures_util::future::Either::Right(writer.writable())
         };
+        // Backpressure: stop pulling queued input while the pending socket
+        // write buffer is full; the bounded channel then rejects new input
+        // with an explicit error instead of growing memory.
+        let command_future = if pending_write.len() < MAX_PENDING_WRITE_BYTES {
+            futures_util::future::Either::Left(commands.recv())
+        } else {
+            futures_util::future::Either::Right(std::future::pending())
+        };
 
         select_biased! {
             changed = cancel.changed().fuse() => {
                 let cancelled = changed.is_err() || *cancel.borrow();
+                flush_output(terminal_id, sink, &mut pending_output);
                 if cancelled {
                     let _ = writer.shutdown().await;
                     return TerminalOutcome {
@@ -657,6 +733,7 @@ async fn connect_and_stream(
             read = reader.read(&mut buffer).fuse() => {
                 match read {
                     Ok(0) => {
+                        flush_output(terminal_id, sink, &mut pending_output);
                         let _ = writer.shutdown().await;
                         return TerminalOutcome {
                             status: TerminalStatus::Disconnected,
@@ -676,13 +753,14 @@ async fn connect_and_stream(
                             if let Ok(mut session) = session_handle.lock() {
                                 session.record_output(&outcome.output);
                             }
-                            sink(TerminalEvent::Output {
-                                connection_id: terminal_id.to_string(),
-                                data: encode_output(&outcome.output),
-                            });
+                            pending_output.extend_from_slice(&outcome.output);
+                            if pending_output.len() >= OUTPUT_BATCH_MAX_BYTES {
+                                flush_output(terminal_id, sink, &mut pending_output);
+                            }
                         }
                     }
                     Err(error) => {
+                        flush_output(terminal_id, sink, &mut pending_output);
                         if error.kind() == std::io::ErrorKind::TimedOut {
                             return TerminalOutcome {
                                 status: TerminalStatus::Disconnected,
@@ -698,7 +776,7 @@ async fn connect_and_stream(
                     }
                 }
             }
-            command = commands.recv().fuse() => {
+            command = command_future.fuse() => {
                 match command {
                     Some(Command::Data(bytes)) => {
                         pending_write.extend(bytes);
@@ -709,6 +787,7 @@ async fn connect_and_stream(
                         }
                     }
                     None => {
+                        flush_output(terminal_id, sink, &mut pending_output);
                         let _ = writer.shutdown().await;
                         return TerminalOutcome {
                             status: TerminalStatus::Disconnected,
@@ -720,6 +799,7 @@ async fn connect_and_stream(
             }
             ready = writable_future.fuse() => {
                 if let Err(error) = ready {
+                    flush_output(terminal_id, sink, &mut pending_output);
                     return TerminalOutcome {
                         status: TerminalStatus::Error,
                         message: format!(
@@ -728,6 +808,9 @@ async fn connect_and_stream(
                         remote_address,
                     };
                 }
+            }
+            _ = output_flush.tick().fuse() => {
+                flush_output(terminal_id, sink, &mut pending_output);
             }
         }
     }
@@ -1133,6 +1216,119 @@ mod tests {
                     ..
                 }
             )));
+        });
+    }
+    #[test]
+    fn bounded_command_queue_rejects_input_when_full() {
+        let manager = TerminalManager::new();
+        let resolved = test_resolved(23);
+        let session = Arc::new(Mutex::new(TerminalSession::new(
+            "queued".to_string(),
+            None,
+            resolved.config.clone(),
+        )));
+        let (command_tx, _command_rx) = mpsc::channel(1);
+        let (cancel_tx, _cancel_rx) = watch::channel(false);
+        manager.sessions.lock().expect("sessions mutex").insert(
+            "queued".to_string(),
+            TerminalEntry {
+                commands: command_tx,
+                cancel: cancel_tx,
+                session,
+            },
+        );
+        manager
+            .send_input("queued", "first\r")
+            .expect("first command fits in the queue");
+        let error = manager
+            .send_input("queued", "second\r")
+            .expect_err("second command should be rejected while the queue is full");
+        assert!(matches!(error, AppError::Conflict(_)));
+        // Resize hints are best-effort and never fail on a full queue.
+        manager
+            .resize("queued", 120, 40)
+            .expect("resize stays best-effort");
+    }
+
+    #[test]
+    fn output_is_batched_into_bounded_events_without_loss() {
+        tauri::async_runtime::block_on(async {
+            let payload: Vec<u8> = (0..(64 * 1024))
+                .map(|index| b'a' + (index % 26) as u8)
+                .collect();
+            let expected_payload = payload.clone();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("listener should bind");
+            let port = listener.local_addr().expect("local addr").port();
+            let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+            let server = tauri::async_runtime::spawn(async move {
+                let (mut stream, _) = listener.accept().await.expect("accept");
+                stream.write_all(&payload).await.expect("write payload");
+                // Hold the connection open until the test finishes searching so
+                // EOF/close is not what flushes output and the session remains
+                // active for native search assertions.
+                let _ = release_rx.await;
+            });
+
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let sink_events = Arc::clone(&events);
+            let sink: EventSink = Arc::new(move |event| {
+                sink_events.lock().expect("events mutex").push(event);
+            });
+            let manager = TerminalManager::new();
+            manager
+                .start_with_session("batch-test".to_string(), None, test_resolved(port), sink)
+                .expect("connection should start");
+            wait_until(|| {
+                manager
+                    .output_snapshot("batch-test")
+                    .is_ok_and(|snapshot| snapshot.total_bytes >= expected_payload.len() as u64)
+            })
+            .await;
+
+            {
+                let recorded = events.lock().expect("events mutex");
+                let output_events: Vec<(String, usize)> = recorded
+                    .iter()
+                    .filter_map(|event| match event {
+                        TerminalEvent::Output { data, .. } => {
+                            use base64::Engine;
+                            let decoded = base64::engine::general_purpose::STANDARD
+                                .decode(data)
+                                .expect("base64 output");
+                            Some((
+                                String::from_utf8_lossy(&decoded).into_owned(),
+                                decoded.len(),
+                            ))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                let combined: String = output_events
+                    .iter()
+                    .map(|(data, _)| data.as_str())
+                    .collect();
+                assert_eq!(combined.len(), expected_payload.len());
+                assert_eq!(combined.as_bytes(), expected_payload.as_slice());
+                assert!(
+                    !output_events.is_empty(),
+                    "at least one output batch should be emitted"
+                );
+                assert!(
+                    output_events
+                        .iter()
+                        .all(|(_, len)| *len <= OUTPUT_BATCH_MAX_BYTES),
+                    "each batched event must respect the batch size bound"
+                );
+                let search = manager
+                    .search_output("batch-test", "abc", true, 5)
+                    .expect("native search should work");
+                assert!(search.total_matches > 0);
+                assert!(search.returned_matches <= 5);
+            }
+            let _ = release_tx.send(());
+            server.await.expect("server task should finish");
         });
     }
 }

@@ -2,8 +2,45 @@
 
 All numbers below were measured from the final v0.1.0 artifacts in this checkout on
 2026-12-21 and are retained as a historical baseline. They are real measurements from a single
-Linux environment, not estimates or cross-platform benchmarks; v0.3.2 artifact sizes differ.
+Linux environment, not estimates or cross-platform benchmarks; v0.4.0 artifact sizes above differ.
 Windows runtime performance was not measured because no Windows environment was available.
+
+## v0.4.0 bounded-work and size update (2026-12-24)
+
+Measured in the same Debian 13 environment from the v0.4.0 build outputs:
+
+| Item | v0.4.0 measured value |
+| --- | ---: |
+| Release binary (`src-tauri/target/release/kordexa`) | 26,984,920 bytes (~25.7 MiB) |
+| Signed Linux `.deb` (`Kordexa_0.4.0_amd64.deb`) | 8,728,302 bytes (~8.32 MiB) |
+| Signed Linux `.rpm` (`Kordexa-0.4.0-1.x86_64.rpm`) | 8,733,119 bytes (~8.33 MiB) |
+| Updater signatures (`.deb.sig` / `.rpm.sig`) | 432 / 436 bytes |
+| Frontend production `dist/` total | 936,811 bytes (~915 KiB, including branding assets) |
+| Frontend JS bundle | 820,289 bytes (~801 KiB raw; Vite still warns it exceeds 500 kB) |
+| Frontend CSS bundle | 63,579 bytes (~62 KiB raw) |
+| Headless smoke check | `.deb` payload binary launched under Xvfb with fresh XDG directories; top-level `Kordexa` window appeared, process produced 0 stdout/stderr bytes and created `kordexa.db` (4,096 bytes + WAL 226,632 bytes + SHM 32,768 bytes) |
+
+Runtime timing/RSS was not re-benchmarked across three runs for v0.4.0; the v0.1.0 startup/RSS
+table below remains a historical baseline and must not be quoted as a v0.4.0 regression result.
+Windows native runtime measurements remain unavailable.
+
+Bounded-work limits implemented and covered by Rust tests in v0.4.0:
+
+- Per-terminal command queue: 256 queued commands (`try_send`; full queue returns a conflict
+  error instead of blocking or unbounded growth).
+- Pending terminal write backpressure: when `pending_write` reaches 2 MiB the connection stops
+  draining the command queue until the socket drains; the bounded 256-command queue then returns
+  explicit conflict errors. A single accepted input is capped at 1 MiB, so pending writes can
+  exceed the 2 MiB drain threshold by at most that one already-accepted command.
+- Output event batching: at most 8 KiB per emitted output batch, with a 20 ms timer flush and
+  manual threshold flush so small chunks are not lost or emitted one-byte-per-event.
+- Retained terminal output: 1 MiB circular/bounded buffer per session; native search inspects
+  this buffer only, query capped at 256 characters and results capped at 200 (caller may request
+  fewer), with no full-history transfer.
+- Semantic highlighting: viewport-only decorations capped at 600 per refresh, with markers and
+  decorations disposed on refresh/theme/font changes/unmount; no terminal buffer mutation.
+- Updater: release notes capped at 16,000 characters, progress events emitted at most every 128 KiB
+  of downloaded data (plus completion), 25 s check timeout and 600 s download timeout.
 
 ## Measurement environment
 
@@ -73,8 +110,10 @@ quoting Windows performance numbers.
 - No background daemon, telemetry or network polling at idle.
 - SQLite runs in-process with one mutex-guarded connection, WAL mode and a 5 s busy timeout;
   there is no external database service.
-- Terminal output is bounded and delivered as events without storing scrollback in React state;
-  hidden tab panes stay mounted without re-rendering on output.
+- Terminal output is bounded and delivered in batches as events without storing scrollback in
+  React state; input queues/writes are bounded with backpressure; hidden tab panes stay mounted
+  without re-rendering on output. v0.4.0 adds native bounded search and bounded viewport semantic
+  decorations.
 - xterm.js and its addons plus React are the only runtime frontend libraries; frontend
   dependencies are locked and minimal.
 - Release profile is optimized; `.deb` and NSIS use standard compression (gzip 6 default / LZMA

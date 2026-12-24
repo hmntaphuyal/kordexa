@@ -6,7 +6,20 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Terminal } from '@xterm/xterm';
 
 import { clipboardReadText, clipboardWriteText } from '../../services/backend';
-import { readTerminalTheme } from '../../terminal/terminalTheme';
+import {
+  attachSemanticHighlighting,
+  type SemanticHighlightController,
+} from '../../terminal/semanticHighlight';
+import {
+  readSemanticColors,
+  readTerminalTheme,
+} from '../../terminal/terminalTheme';
+import {
+  terminalFontStack,
+  terminalLigatureStyles,
+  type TerminalFontFamily,
+  type TerminalFontWeight,
+} from '../../terminal/terminalFonts';
 import type { TerminalHandle, TerminalTab } from '../../types/terminal';
 import type { Theme } from '../../types/theme';
 import { TerminalBanner } from './TerminalBanner';
@@ -16,6 +29,11 @@ interface TerminalViewProps {
   version: string;
   theme: Theme;
   fontSize: number;
+  fontFamily: TerminalFontFamily;
+  fontWeight: TerminalFontWeight;
+  lineHeight: number;
+  ligatures: boolean;
+  semanticHighlighting: boolean;
   isActive: boolean;
   onReady: (tabId: string, handle: TerminalHandle) => void;
   onDispose: (tabId: string) => void;
@@ -23,9 +41,6 @@ interface TerminalViewProps {
   onResize: (tabId: string, cols: number, rows: number) => void;
   onReconnect: (tabId: string) => void;
 }
-
-export const TERMINAL_FONT_FAMILY =
-  "'JetBrains Mono', 'Cascadia Mono', 'Fira Code', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
 
 /**
  * Imperative xterm.js wrapper. Output and buffers stay outside React state;
@@ -37,6 +52,11 @@ export function TerminalView({
   version,
   theme,
   fontSize,
+  fontFamily,
+  fontWeight,
+  lineHeight,
+  ligatures,
+  semanticHighlighting,
   isActive,
   onReady,
   onDispose,
@@ -47,13 +67,15 @@ export function TerminalView({
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<() => void>(() => undefined);
+  const semanticRef = useRef<SemanticHighlightController | null>(null);
   const initialTabRef = useRef(tab);
-  const fontSizeRef = useRef(fontSize);
+  const initialFontRef = useRef({ fontSize, fontFamily, fontWeight, lineHeight, ligatures });
+  const semanticEnabledRef = useRef(semanticHighlighting);
   const callbacksRef = useRef({ onReady, onDispose, onInput, onResize, onReconnect });
   const connectedRef = useRef(false);
   const tabStateRef = useRef({ status: tab.status, supported: tab.supported, isActive });
 
-  fontSizeRef.current = fontSize;
+  semanticEnabledRef.current = semanticHighlighting;
   callbacksRef.current = { onReady, onDispose, onInput, onResize, onReconnect };
   tabStateRef.current = { status: tab.status, supported: tab.supported, isActive };
 
@@ -63,19 +85,20 @@ export function TerminalView({
       return;
     }
 
+    const initialFont = initialFontRef.current;
     const terminal = new Terminal({
-      // Required by @xterm/addon-unicode11 to register/activate Unicode 11.
+      // Required by @xterm/addon-unicode11 and semantic decorations to register.
       allowProposedApi: true,
       convertEol: false,
       cursorBlink: false,
       cursorStyle: 'bar',
       disableStdin: true,
-      fontFamily: TERMINAL_FONT_FAMILY,
-      fontSize: fontSizeRef.current,
-      fontWeight: '400',
-      fontWeightBold: '600',
+      fontFamily: terminalFontStack(initialFont.fontFamily),
+      fontSize: initialFont.fontSize,
+      fontWeight: initialFont.fontWeight,
+      fontWeightBold: Math.min(700, Math.max(600, initialFont.fontWeight)),
       letterSpacing: 0,
-      lineHeight: 1.25,
+      lineHeight: initialFont.lineHeight,
       scrollback: 5000,
       theme: readTerminalTheme(),
     });
@@ -90,6 +113,17 @@ export function TerminalView({
 
     terminal.open(host);
     terminalRef.current = terminal;
+    const applyHostFontStyles = (currentLigatures: boolean) => {
+      const styles = terminalLigatureStyles(currentLigatures);
+      host.style.fontVariantLigatures = styles.fontVariantLigatures;
+      host.style.fontFeatureSettings = styles.fontFeatureSettings;
+    };
+    applyHostFontStyles(initialFont.ligatures);
+    semanticRef.current = attachSemanticHighlighting(
+      terminal,
+      readSemanticColors,
+      () => semanticEnabledRef.current,
+    );
 
     const tabInfo = initialTabRef.current;
     let frameId = 0;
@@ -249,6 +283,8 @@ export function TerminalView({
       inputDisposable.dispose();
       resizeDisposable.dispose();
       fitRef.current = () => undefined;
+      semanticRef.current?.dispose();
+      semanticRef.current = null;
       terminalRef.current = null;
       callbacksRef.current.onDispose(tabInfo.id);
       terminal.dispose();
@@ -259,17 +295,31 @@ export function TerminalView({
     const terminal = terminalRef.current;
     if (terminal) {
       terminal.options.theme = readTerminalTheme();
+      semanticRef.current?.refresh();
     }
   }, [theme]);
 
   useEffect(() => {
     const terminal = terminalRef.current;
-    if (!terminal) {
+    const host = hostRef.current;
+    if (!terminal || !host) {
       return;
     }
     terminal.options.fontSize = fontSize;
+    terminal.options.fontFamily = terminalFontStack(fontFamily);
+    terminal.options.fontWeight = fontWeight;
+    terminal.options.fontWeightBold = Math.min(700, Math.max(600, fontWeight));
+    terminal.options.lineHeight = lineHeight;
+    const styles = terminalLigatureStyles(ligatures);
+    host.style.fontVariantLigatures = styles.fontVariantLigatures;
+    host.style.fontFeatureSettings = styles.fontFeatureSettings;
     fitRef.current();
-  }, [fontSize]);
+    semanticRef.current?.refresh();
+  }, [fontSize, fontFamily, fontWeight, lineHeight, ligatures]);
+
+  useEffect(() => {
+    semanticRef.current?.refresh();
+  }, [semanticHighlighting]);
 
   useEffect(() => {
     const terminal = terminalRef.current;

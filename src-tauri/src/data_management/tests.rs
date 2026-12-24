@@ -144,6 +144,7 @@ fn delete_all_sessions_preserves_folders_settings_tacacs_sync_and_marks_shared_t
             theme: Some("dark".to_string()),
             terminal_font_size: Some(15),
             ui_scale: None,
+            ..Default::default()
         })
         .expect("settings");
     let group_id = create_sync_group(&service);
@@ -171,7 +172,7 @@ fn delete_all_sessions_preserves_folders_settings_tacacs_sync_and_marks_shared_t
         count(
             &service,
             "settings",
-            "WHERE key = 'theme' AND value = 'dark'"
+            "WHERE key = 'theme' AND value = 'kordexa-dark'"
         ),
         1
     );
@@ -287,6 +288,7 @@ fn delete_all_folders_moves_sessions_to_unfiled_and_preserves_data() {
             theme: Some("light".to_string()),
             terminal_font_size: None,
             ui_scale: Some(110),
+            ..Default::default()
         })
         .expect("settings");
 
@@ -312,7 +314,7 @@ fn delete_all_folders_moves_sessions_to_unfiled_and_preserves_data() {
             .expect("settings")
             .theme
             .as_deref(),
-        Some("light")
+        Some("kordexa-light")
     );
     assert_eq!(count(&service, "tacacs_credentials", ""), 1);
     assert!(store.snapshot().contains_key(&session_ref));
@@ -345,6 +347,7 @@ fn clear_sessions_and_folders_preserves_tacacs_settings_sync_and_records_tombsto
             theme: Some("dark".to_string()),
             terminal_font_size: None,
             ui_scale: None,
+            ..Default::default()
         })
         .expect("settings");
 
@@ -751,6 +754,7 @@ fn reset_application_data_clears_scope_requires_confirmation_and_reinitializes_d
             theme: Some("dark".to_string()),
             terminal_font_size: Some(16),
             ui_scale: Some(120),
+            ..Default::default()
         })
         .expect("settings");
     let backups_dir = data_dir.join("backups");
@@ -1212,6 +1216,7 @@ fn reset_transaction_rolls_back_completely_when_clear_fails() {
             theme: Some("dark".to_string()),
             terminal_font_size: None,
             ui_scale: None,
+            ..Default::default()
         })
         .expect("settings");
     service

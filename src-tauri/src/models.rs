@@ -73,12 +73,18 @@ pub struct FolderDeleteResult {
     pub new_parent_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub theme: Option<String>,
     pub terminal_font_size: Option<u32>,
     pub ui_scale: Option<u32>,
+    pub terminal_font_family: Option<String>,
+    pub terminal_font_weight: Option<u32>,
+    pub terminal_line_height: Option<f64>,
+    pub terminal_ligatures: Option<bool>,
+    pub semantic_highlighting: Option<bool>,
+    pub automatic_update_checks: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -87,6 +93,12 @@ pub struct AppSettingsPatch {
     pub theme: Option<String>,
     pub terminal_font_size: Option<i64>,
     pub ui_scale: Option<i64>,
+    pub terminal_font_family: Option<String>,
+    pub terminal_font_weight: Option<i64>,
+    pub terminal_line_height: Option<f64>,
+    pub terminal_ligatures: Option<bool>,
+    pub semantic_highlighting: Option<bool>,
+    pub automatic_update_checks: Option<bool>,
 }
 
 #[derive(Clone, Deserialize)]
