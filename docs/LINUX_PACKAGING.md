@@ -1,6 +1,7 @@
 # Linux Packaging and Desktop Icon Integration
 
-Kordexa v0.4.0 publishes Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux.
+Kordexa v0.4.1 builds Debian `.deb` and Fedora/RHEL-family `.rpm` packages for x86_64 Linux;
+v0.4.0 remains the latest published release.
 Both packages are built with the shared Tauri 2 configuration in `src-tauri/tauri.conf.json`; see
 [LINUX_BUILD.md](LINUX_BUILD.md) and [RPM_PACKAGING.md](RPM_PACKAGING.md) for build, inspection
 and verification commands.
@@ -49,13 +50,15 @@ Debian packages handle the desktop entry, icons and `/usr/bin/kordexa` automatic
 
 ## Current packaging scope
 
-- **Debian `.deb`**: Active, published in the v0.4.0 release, and built by
-  `scripts/build-linux.sh` and `.github/workflows/build-linux.yml`. The staged artifact for the
-  current version is `artifacts/Kordexa_0.4.0_amd64.deb`.
-- **Fedora/RHEL-family `.rpm`**: Published in the v0.4.0 release as
-  `Kordexa-0.4.0-1.x86_64.rpm`; built and metadata/payload-validated in CI on Ubuntu 24.04 and
-  locally on Debian, but not yet runtime-tested on Fedora/RHEL-family. The separate RPM CI job
-  installs no Fedora/RHEL tooling; Tauri's Rust RPM bundler produces the package. See
+- **Debian `.deb`**: Active, built by `scripts/build-linux.sh` and
+  `.github/workflows/build-linux.yml`. The staged artifact for the current source version is
+  `artifacts/Kordexa_0.4.1_amd64.deb`; `Kordexa_0.4.0_amd64.deb` is the latest published
+  package.
+- **Fedora/RHEL-family `.rpm`**: The current source version expects
+  `Kordexa-0.4.1-1.x86_64.rpm`; `Kordexa-0.4.0-1.x86_64.rpm` is the latest published RPM. The
+  RPM is built and metadata/payload-validated in CI on Ubuntu 24.04 and locally on Debian, but
+  has not yet been runtime-tested on Fedora/RHEL-family. The separate RPM CI job installs no
+  Fedora/RHEL tooling; Tauri's Rust RPM bundler produces the package. See
   [RPM_PACKAGING.md](RPM_PACKAGING.md).
 - **AppImage**: Not built or published by current workflows.
 

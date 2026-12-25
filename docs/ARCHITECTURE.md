@@ -56,7 +56,7 @@ Kordexa is a single-window Tauri 2 desktop application:
 | `src/components/search/TerminalSearch.tsx` | Single universal search input with highlights, count and next/previous navigation |
 | `src/components/sync/TacacsDialog.tsx`, `TacacsImportDialog.tsx`, `SyncPanel.tsx` | TACACS credential management, button-bar text import dialog and Global Sync local group/version/export/import/audit workflows |
 | `src/components/updater/UpdaterSection.tsx`, `UpdaterNotice.tsx`, `UpdateConfirmDialog.tsx`, `updaterFormat.ts` | Signed updater UI: version/timestamps, auto-check toggle, manual check, conditional Update Now/Later, notes, progress, errors, dismissible notice and active-session restart confirmation |
-| `src/components/layout/BottomBar.tsx` | Notes panel and TACACS button bar with Add/Import context menu and Send String execution |
+| `src/components/layout/BottomBar.tsx` | Notes panel and TACACS button bar with Add/Import context menu and Send String execution; Notes text persists locally and Send delivers CRLF-normalized text to the active session |
 | `src/hooks/useTheme.ts` | Theme state (`system` plus `kordexa-dark`/`kordexa-light`/`classic-terminal`/`high-contrast` with legacy `dark`/`light` migration), `data-theme` application, SQLite persistence with localStorage fallback, native title-bar sync |
 | `src/hooks/useSessionManager.ts` | Async SQLite-backed session/folder state: local updates (no full reload), loading/error states, expansion, duplicate naming and folder delete results |
 | `src/hooks/useTerminalTabs.ts` | Open saved-session tabs, session-to-tab reuse, metadata sync on edit and close on delete, neighbour fallback |
@@ -101,6 +101,13 @@ Frontend design decisions:
   warnings (including keyring cleanup limitations) before the reset reload action. Reset clears
   Kordexa-prefixed `localStorage` keys and reloads the webview after the user acknowledges the
   result; restore closes all terminal tabs and reloads session/TACACS state.
+- **Terminal clipboard.** Selection auto-copy writes to the native OS clipboard through the
+  typed `clipboard_write_text` command. Right-click (`contextmenu` capture phase), `Ctrl+Shift+V`
+  and `Shift+Insert` focus the terminal and read `clipboard_read_text`, then pass the text through
+  xterm's paste pipeline so bracketed-paste mode and newline normalization apply. Right-click is
+  handled before xterm's own context-menu handler so the selection cannot overwrite the current
+  clipboard before paste. If native access fails, the webview clipboard and finally the last
+  terminal auto-copy are fallback paths; an empty or non-text clipboard pastes nothing.
 - **Cleanup.** On unmount the `ResizeObserver` is disconnected, pending animation frames are
   cancelled, the handle is unregistered and the terminal with all addons is disposed, preventing
   leaks across tab open/close cycles.
@@ -116,7 +123,7 @@ Frontend design decisions:
 | --- | --- |
 | `src-tauri/src/main.rs` | Native entry point |
 | `src-tauri/src/lib.rs` | Tauri builder, SQLite/credential state setup, command registration, fatal startup error reporting |
-| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `data_management`, `telnet` (compatibility facade for the terminal core), `updater`, `tacacs`, `sync` and `app_info` |
+| `src-tauri/src/commands/` | Thin typed Tauri commands grouped by `sessions`, `folders`, `settings`, `credentials`, `clipboard`, `data_management`, `telnet` (compatibility facade for the terminal core), `updater`, `tacacs`, `sync` and `app_info` |
 | `src-tauri/src/services/mod.rs` | `KordexaService`: validation, database/credential orchestration, credential rotation/rollback and RAII maintenance guard serializing destructive data-management operations |
 | `src-tauri/src/data_management/` | Overview queries, transactional bulk deletes, tombstone/credential cleanup, SQLite online backup export/validation/restore, safety backup/rollback, scoped reset and owned-keyring cleanup reporting |
 | `src-tauri/src/database/` | `Database` connection wrapper, migration runner, typed repositories (`sessions`, `folders`, `settings`) |
@@ -130,7 +137,8 @@ Frontend design decisions:
 | `src-tauri/src/tacacs/` | TACACS Send String parser, button-bar text import parser/transactional importer and command execution helpers |
 | `src-tauri/src/sync/` | Global configuration sync core |
 | `src-tauri/src/updater.rs` | `UpdaterManager` state machine, HTTPS/semver/signature metadata validation, progress events, verified download/install and restart flow |
-| `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store, native `TerminalManager` and updater initialization |
+| `src-tauri/src/commands/clipboard.rs` | Managed `ClipboardManager` using in-process `arboard` text clipboard access (`wayland-data-control` on Linux) with async commands on a blocking worker thread and clean exit handoff |
+| `src-tauri/src/state.rs` | Managed `AppState` holding the service, credential store, native `TerminalManager` and updater initialization; `ClipboardManager` is managed alongside it |
 | `src-tauri/src/tests.rs`, `src-tauri/src/data_management/tests.rs` | Rust tests for migrations, CRUD, credentials, persistence, rollback, bulk deletion semantics, sync tombstones, backup/restore validation and reset reporting |
 | `src-tauri/capabilities/default.json` | Capability scoped to the `main` window with minimal permissions |
 
@@ -275,6 +283,7 @@ Frontend design decisions:
 | Command | Input | Output |
 | --- | --- | --- |
 | `app_info` | none | `{ name, version, tagline }` |
+| `clipboard_read_text` / `clipboard_write_text` | none / `text` | current OS clipboard plain text (empty when absent/non-text) / `()`; runs on a blocking worker thread |
 | `list_sessions` | none | `Session[]` |
 | `create_session` | `input: SessionInput` | `Session` |
 | `update_session` | `id`, `input: SessionInput` | `Session` |

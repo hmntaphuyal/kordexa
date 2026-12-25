@@ -1,7 +1,9 @@
 # Windows Build and NSIS Installer
 
-Kordexa v0.4.0 provides an x64 Windows installer built with Microsoft's MSVC toolchain and Tauri
-2's NSIS bundler, plus a signed updater `.sig` file when release signing secrets are configured.
+Kordexa v0.4.1 builds an x64 Windows installer with Microsoft's MSVC toolchain and Tauri 2's NSIS
+bundler, plus a signed updater `.sig` file when release signing secrets are configured. The
+v0.4.0 installer is the latest published Windows asset; v0.4.1 has not been published or
+runtime-tested on Windows.
 
 ## Native Windows prerequisites
 
@@ -36,7 +38,7 @@ node scripts/stage-artifacts.mjs windows
 
 Outputs:
 
-- Tauri bundle: `src-tauri\target\release\bundle\nsis\Kordexa_0.4.0_x64-setup.exe`
+- Tauri bundle: `src-tauri\target\release\bundle\nsis\Kordexa_0.4.1_x64-setup.exe`
 - Public staged artifact: `artifacts\Kordexa-Setup-x64.exe`
 - Checksum file: `artifacts\SHA256SUMS.txt`
 
@@ -47,7 +49,7 @@ The staging script copies Tauri's versioned installer to the stable release file
 
 - Installer: NSIS `.exe`, x64 application target (`x86_64-pc-windows-msvc`)
 - Product name: `Kordexa`
-- Version: `0.4.0` (verified against `package.json`, Cargo metadata and lockfiles)
+- Version: `0.4.1` (verified against `package.json`, Cargo metadata and lockfiles)
 - Install mode: `currentUser` (per-user install, no administrator prompt by default)
 - Languages: English; language selector disabled
 - Compression: LZMA

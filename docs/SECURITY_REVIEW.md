@@ -1,15 +1,16 @@
-# Security Review — Kordexa v0.4.0
+# Security Review — Kordexa v0.4.1
 
-Review date: 2026-12-24 (v0.4.0 review refresh). Scope: source tree, dependency locks, Tauri configuration/capabilities,
-SQLite and credential handling, Telnet/TACACS/sync code, logging, error handling, filesystem and
-network boundaries, and build/release scripts. Findings are reported honestly; this is a pre-1.0
-review, not a penetration test or formal certification.
+Review date: 2026-12-25 (v0.4.1 clipboard fix review refresh). Scope: source tree, dependency
+locks, Tauri configuration/capabilities, SQLite and credential handling, native clipboard
+access, Telnet/TACACS/sync code, logging, error handling, filesystem and network boundaries,
+and build/release scripts. Findings are reported honestly; this is a pre-1.0 review, not a
+penetration test or formal certification.
 
 ## Summary
 
 No high-severity vulnerability was identified in the application code. Dependency vulnerability
 scans completed with **0 known vulnerabilities** in npm production dependencies and **0
-vulnerabilities** reported by `cargo audit` for 505 locked crates (three unmaintained-crate
+vulnerabilities** reported by `cargo audit` for 527 locked crates (three unmaintained-crate
 warnings are noted below). No `unsafe` Rust is present in Kordexa's own code. The main residual
 risks are inherent to Telnet (plaintext protocol) and the experimental/unfinished sync transport
 (plaintext TCP with symmetric HMAC signing).
@@ -20,7 +21,7 @@ risks are inherent to Telnet (plaintext protocol) and the experimental/unfinishe
 | --- | --- | --- |
 | npm production audit | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | npm full audit | `npm audit` | 0 vulnerabilities |
-| Rust advisory scan | `cargo audit --file src-tauri/Cargo.lock` (v0.4.0, 505 locked crates) | 0 vulnerabilities; 3 allowed warnings (`zbus_names`, `zvariant`, `zvariant_derive` flagged unmaintained, RUSTSEC-2026-0370/0371/0372, no fixed upgrade available; Linux keyring/D-Bus transitive crates) |
+| Rust advisory scan | `cargo audit --file src-tauri/Cargo.lock` (v0.4.1, 527 locked crates) | 0 vulnerabilities; 3 allowed warnings (`zbus_names`, `zvariant`, `zvariant_derive` flagged unmaintained, RUSTSEC-2026-0370/0371/0372, no fixed upgrade available; Linux keyring/D-Bus transitive crates) |
 
 Mitigation for unmaintained warnings: these crates are transitive through the platform keyring
 backend, not called directly by Kordexa. Track upstream keyring/zbus releases and update the
@@ -84,6 +85,11 @@ D-Bus serialization; no known exploit advisory is attached.
   in Rust commands.
 - Notes text and user labels are rendered through React escaping; no raw HTML injection path was
   found. Frontend has no shell/fs access.
+- Clipboard reads/writes go through the typed `clipboard_read_text` / `clipboard_write_text`
+  IPCs. Terminal selection auto-copy, right-click/`Ctrl+Shift+V`/`Shift+Insert` paste and
+  text copied from Notes or other apps use the same path; pasted text flows through xterm's
+  paste pipeline rather than raw terminal writes. Clipboard contents are not logged or stored
+  by Kordexa.
 
 ## Filesystem, temp files and process execution
 
@@ -97,8 +103,13 @@ D-Bus serialization; no known exploit advisory is attached.
   over IPC (bounded to 5 MiB / 5000 entries in Rust); no import path is read directly by Rust.
 - Temporary files are used only in Rust tests via `tempfile::tempdir()`; production code creates
   no temp files.
-- No shell command execution or child-process spawning exists in application code. The only
-  `std::process::exit(1)` is for fatal startup failure after printing a clear error.
+- No shell command execution or child-process spawning exists in application code. Native
+  clipboard access uses `arboard` in-process (native X11/Wayland/Win32/macOS APIs, without
+  invoking `wl-paste`, `wl-copy`, `xclip`, `xsel` or PowerShell). Clipboard commands are
+  asynchronous and lazily initialize the native clipboard on a blocking worker thread, keeping
+  reads off the UI/WebKitGTK main thread so the webview can answer selection requests without
+  deadlock; clipboard ownership is released on application exit. The only `std::process::exit(1)`
+  is for fatal startup failure after printing a clear error.
 - Logging is minimal: no application logging framework and no request/credential/terminal-output
   logging. Startup failure writes one `eprintln!` message with the error. Console warnings in the
   frontend only report metadata read failure text. Secrets are never logged.

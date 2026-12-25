@@ -20,7 +20,7 @@ use tauri::Manager;
 
 use commands::{
     app_info::app_info,
-    clipboard::{clipboard_read_text, clipboard_write_text},
+    clipboard::{clipboard_read_text, clipboard_write_text, ClipboardManager},
     credentials::{delete_session_credential, set_session_credential},
     data_management::{
         data_management_clear_sessions_and_folders, data_management_delete_all_folders,
@@ -80,6 +80,7 @@ pub fn run() {
                 *receiver = sync_receiver;
             }
             app.manage(state);
+            app.manage(ClipboardManager::new());
 
             // Webview cache and local storage are version-scoped on Linux and Windows so a
             // newly installed package never serves a stale cached frontend bundle. Application
@@ -181,11 +182,15 @@ pub fn run() {
         .build(tauri::generate_context!());
 
     match result {
-        Ok(app) => app.run(|app_handle, event| {
-            if let tauri::RunEvent::ExitRequested { .. } = event {
+        Ok(app) => app.run(|app_handle, event| match event {
+            tauri::RunEvent::ExitRequested { .. } => {
                 let state = app_handle.state::<AppState>();
                 state.terminal.shutdown_all();
             }
+            tauri::RunEvent::Exit => {
+                app_handle.state::<ClipboardManager>().shutdown();
+            }
+            _ => {}
         }),
         Err(error) => {
             eprintln!("Kordexa failed to start: {error}");

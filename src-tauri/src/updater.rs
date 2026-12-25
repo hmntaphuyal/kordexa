@@ -564,7 +564,7 @@ mod tests {
         let manager = UpdaterManager::new();
         let snapshot = manager.snapshot();
         assert_eq!(snapshot.state, UpdaterState::Idle);
-        assert_eq!(snapshot.current_version, "0.4.0");
+        assert_eq!(snapshot.current_version, env!("CARGO_PKG_VERSION"));
         assert!(snapshot.update.is_none());
         assert!(snapshot.error.is_none());
         assert!(snapshot.last_checked_at_ms.is_none());

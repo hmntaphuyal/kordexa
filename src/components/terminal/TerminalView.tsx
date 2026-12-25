@@ -186,40 +186,40 @@ export function TerminalView({
         // bracketed-paste mode work, and onData forwards the full text.
         terminal.paste(text);
       };
-      // Prefer the native OS clipboard so text copied *outside* Kordexa
-      // (browser, editor, other apps) always pastes reliably on Linux/Windows/macOS.
-      void clipboardReadText()
-        .then((text) => {
-          if (text) {
-            sendPaste(text);
-            return;
-          }
-          if (navigator.clipboard?.readText) {
-            return navigator.clipboard
-              .readText()
-              .then((fallback) => sendPaste(fallback || lastCopied))
-              .catch(() => sendPaste(lastCopied));
-          }
+      const readWebviewFallback = () => {
+        if (!navigator.clipboard?.readText) {
           sendPaste(lastCopied);
-        })
-        .catch(() => {
-          if (navigator.clipboard?.readText) {
-            void navigator.clipboard
-              .readText()
-              .then((fallback) => sendPaste(fallback || lastCopied))
-              .catch(() => sendPaste(lastCopied));
-          } else {
-            sendPaste(lastCopied);
-          }
-        });
+          return;
+        }
+        void navigator.clipboard
+          .readText()
+          .then((fallback) => sendPaste(fallback))
+          .catch(() => sendPaste(lastCopied));
+      };
+      // Prefer the native OS clipboard so text copied *outside* Kordexa
+      // (browser, editor, Notes or other apps) always pastes reliably on
+      // Linux/Windows/macOS. Only fall back to the webview clipboard (and
+      // finally the last terminal auto-copy) when native access fails, so an
+      // intentionally empty/non-text clipboard never pastes stale text.
+      void clipboardReadText()
+        .then((text) => sendPaste(text))
+        .catch(readWebviewFallback);
     };
 
-    // Right-click pastes clipboard instantly into the active connected Telnet session.
+    // Right-click pastes clipboard instantly into the active connected Telnet
+    // session. Handle it in the capture phase so xterm's own right-click
+    // handler cannot alter the selection (or auto-copy it over the clipboard)
+    // before we read the current system clipboard.
     const handleContextMenu = (event: MouseEvent) => {
       event.preventDefault();
+      event.stopPropagation();
+      if (!connectedRef.current) {
+        return;
+      }
+      terminal.focus();
       pasteFromSystemClipboard();
     };
-    host.addEventListener('contextmenu', handleContextMenu);
+    host.addEventListener('contextmenu', handleContextMenu, true);
 
     // Support Ctrl+Shift+V / Shift+Insert from the system clipboard as well,
     // and Enter to reconnect on disconnected/errored tabs.
@@ -278,7 +278,7 @@ export function TerminalView({
       disposed = true;
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
-      host.removeEventListener('contextmenu', handleContextMenu);
+      host.removeEventListener('contextmenu', handleContextMenu, true);
       selectionDisposable.dispose();
       inputDisposable.dispose();
       resizeDisposable.dispose();

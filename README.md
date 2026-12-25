@@ -10,7 +10,10 @@ Kordexa is licensed under the [Apache License 2.0](LICENSE).
 
 ## Project status
 
-Kordexa is at **v0.4.0 (pre-1.0)**. This release expands the native Rust terminal ownership
+Kordexa is at **v0.4.1 (pre-1.0)**. This patch fixes terminal clipboard reliability:
+right-click paste, `Ctrl+Shift+V`/`Shift+Insert` and text copied from the Notes panel or other
+applications now use in-process native clipboard access instead of external helper commands.
+The v0.4.0 release expanded the native Rust terminal ownership
 with bounded input/output queues, batched output, retained native search and resource cleanup;
 adds a signed in-app updater, four named themes, terminal font family/weight/line-height/ligature
 customization with live preview, and non-destructive semantic highlighting for network terms and
@@ -72,7 +75,9 @@ for exact status.
   the OS keyring.
 - **Terminal UX**: xterm.js with Fit, Search and Unicode 11 addons, one independent terminal per
   tab, active-terminal find with case-insensitive highlighting, draggable tabs, resizable
-  sidebar and notes panel, clipboard-friendly selection and keyboard shortcuts.
+  sidebar and notes panel, selection auto-copy, right-click and `Ctrl+Shift+V`/`Shift+Insert`
+  paste from the current system clipboard (including text copied from Notes or other apps),
+  and keyboard shortcuts.
 - **Appearance and accessibility**: System, Kordexa Dark, Kordexa Light, Classic Terminal and
   High Contrast themes; terminal font family, size (11–20 px), weight (300–700), line height
   (0.9–2.0) and ligature toggle with live preview/reset; whole-interface display scale
@@ -110,7 +115,7 @@ for exact status.
   an end-user workflow. The transport is currently plaintext TCP and uses symmetric HMAC-SHA256
   signing; do not expose it to untrusted networks.
 
-### Planned or experimental (not part of the v0.4.0 feature guarantee)
+### Planned or experimental (not part of the v0.4.1 feature guarantee)
 
 - SSH, serial and additional protocols behind the session abstraction.
 - Backend-captured terminal history and cross-session universal search; regex search and
@@ -118,7 +123,8 @@ for exact status.
 - Automatic LAN/Internet sync discovery, NAT traversal, relays, TLS 1.3 transport, Ed25519
   per-device signatures and VPN integration.
 - OS-level code signing (Windows Authenticode, GPG package/repository signing) and macOS
-  packaging/signing; signed updater artifacts and in-app updates are implemented in v0.4.0.
+  packaging/signing; signed updater artifacts and in-app updates were implemented in v0.4.0, and
+  v0.4.1 fixes terminal clipboard access and paste reliability.
 - Native Fedora/RHEL-family runtime validation of the published RPM package (see
   [docs/RPM_PACKAGING.md](docs/RPM_PACKAGING.md)).
 
@@ -130,10 +136,11 @@ customer names, private addresses or confidential device information.
 
 ## Downloads and installation
 
-The v0.4.0 GitHub Release contains the Debian package, Fedora/RHEL-family RPM, Windows NSIS
-installer, their signed updater `.sig` files, `update-manifest.json` and SHA-256 checksums. Use
-the version-independent [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest)
-to find the current release.
+The latest published GitHub Release (v0.4.0) contains the Debian package, Fedora/RHEL-family
+RPM, Windows NSIS installer, their signed updater `.sig` files, `update-manifest.json` and
+SHA-256 checksums. Use the version-independent
+[latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest)
+to find the current published release.
 
 | Platform | Download | Notes |
 | --- | --- | --- |

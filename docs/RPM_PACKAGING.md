@@ -2,7 +2,8 @@
 
 ## Status
 
-RPM packaging is **published in the v0.4.0 GitHub Release** as `Kordexa-0.4.0-1.x86_64.rpm`.
+RPM packaging for the current source version `0.4.1` expects `Kordexa-0.4.1-1.x86_64.rpm`;
+the latest published RPM remains `Kordexa-0.4.0-1.x86_64.rpm` from the v0.4.0 GitHub Release.
 The RPM is built with Tauri's Rust bundler on Debian 13 and in CI on Ubuntu 24.04, and
 metadata/payload-validated with `scripts/validate-rpm.sh`, but has not yet been installed,
 launched, upgraded or removed on a Fedora/RHEL-family system.
@@ -63,8 +64,8 @@ node scripts/stage-artifacts.mjs rpm
 
 Outputs:
 
-- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.4.0-1.x86_64.rpm`
-- Public staged artifact for the current version: `artifacts/Kordexa-0.4.0-1.x86_64.rpm`
+- Tauri bundle: `src-tauri/target/release/bundle/rpm/Kordexa-0.4.1-1.x86_64.rpm`
+- Public staged artifact for the current version: `artifacts/Kordexa-0.4.1-1.x86_64.rpm`
 - Shared checksum file: `artifacts/SHA256SUMS.txt`
 
 `scripts/build-linux.sh` sets `umask 022` for Linux builds and normalizes the packaged input modes
@@ -88,7 +89,7 @@ instead of leaking a permissive local umask.
   - `/usr/share/licenses/kordexa/LICENSE` (repository `LICENSE`, Apache-2.0)
   - `/usr/share/doc/kordexa/THIRD_PARTY_NOTICES.md`
 
-Observed metadata in the local build (`rpm -qpi`/`rpm -qp --queryformat`):
+Observed metadata in the local v0.4.0 build (`rpm -qpi`/`rpm -qp --queryformat`):
 
 - Name: `kordexa`
 - Epoch: `0`, Version: `0.4.0`, Release: `1`, Architecture: `x86_64`
@@ -127,7 +128,7 @@ inspect; the `rpm` package provides `rpm2archive` on Ubuntu 24.04 and Debian 13)
 
 ```bash
 sudo apt-get install -y rpm rpm2cpio cpio desktop-file-utils file
-bash scripts/validate-rpm.sh artifacts/Kordexa-0.4.0-1.x86_64.rpm
+bash scripts/validate-rpm.sh artifacts/Kordexa-0.4.1-1.x86_64.rpm
 ```
 
 The script uses a temporary rpmdb (no root/host rpm database writes) and verifies:
@@ -149,10 +150,10 @@ The script uses a temporary rpmdb (no root/host rpm database writes) and verifie
 Manual inspection commands:
 
 ```bash
-rpm -qip artifacts/Kordexa-0.4.0-1.x86_64.rpm
-rpm -qpl artifacts/Kordexa-0.4.0-1.x86_64.rpm
-rpm -qpR artifacts/Kordexa-0.4.0-1.x86_64.rpm
-rpm -qp --dump artifacts/Kordexa-0.4.0-1.x86_64.rpm
+rpm -qip artifacts/Kordexa-0.4.1-1.x86_64.rpm
+rpm -qpl artifacts/Kordexa-0.4.1-1.x86_64.rpm
+rpm -qpR artifacts/Kordexa-0.4.1-1.x86_64.rpm
+rpm -qp --dump artifacts/Kordexa-0.4.1-1.x86_64.rpm
 (cd artifacts && sha256sum -c SHA256SUMS.txt)
 ```
 

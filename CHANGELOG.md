@@ -5,6 +5,43 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-25
+
+### Fixed
+
+- **Terminal clipboard paste reliability:** terminal right-click paste,
+  `Ctrl+Shift+V`/`Shift+Insert`, and pasting text copied from the Notes panel or another
+  application now read the current system clipboard through in-process native `arboard` access
+  instead of spawning external Linux helper commands (`wl-paste`/`wl-copy`, `xclip`, `xsel`)
+  that may not be installed. Right-click focus and clipboard read/paste work on connected
+  terminals without xterm's own context-menu handler overwriting the clipboard with the current
+  selection.
+- **No stale clipboard fallback:** an empty or non-text system clipboard now produces no paste
+  instead of falling back to the last terminal selection. The webview clipboard and last
+  terminal auto-copy are only fallback paths when native clipboard access itself fails.
+- **Off-main-thread clipboard access:** clipboard commands are asynchronous and lazily initialize
+  the native clipboard on a blocking worker thread, avoiding main/WebKitGTK-thread deadlocks
+  when reading clipboard content owned by Kordexa's own webview (such as text copied from
+  Notes). Clipboard ownership is released cleanly on application exit.
+
+### Changed
+
+- Added direct `arboard` 3.7 dependency with default features disabled and
+  `wayland-data-control` enabled for native Linux/X11, Linux/Wayland, Windows and macOS text
+  clipboard read/write without bundling the image clipboard dependency stack.
+- Existing terminal selection auto-copy, xterm paste pipeline and bracketed-paste behavior,
+  Notes persistence/send behavior and all v0.4.0 features are preserved.
+
+### Verification
+
+- `./scripts/verify.sh` passes version consistency, frontend lint/typecheck/production build,
+  `cargo fmt --check`, clippy with warnings denied and 91 Rust tests.
+- Native `arboard` text clipboard round-trip was exercised locally on Linux under Xvfb/X11;
+  Wayland compositor integration, native Windows/macOS runtime, Fedora/RHEL-family runtime and
+  end-to-end published updater installation were not runtime-verified in this environment.
+- `scripts/render-release-notes.mjs` validation of `docs/release-notes/v0.4.1.md` passes; v0.4.1
+  release assets are not published by committing this version bump.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

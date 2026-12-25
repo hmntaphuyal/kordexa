@@ -13,9 +13,9 @@ this automatically:
 - `src-tauri/Cargo.toml` (`[package].version`)
 - `src-tauri/Cargo.lock` (`kordexa` package entry)
 - `src-tauri/tauri.conf.json` (`version`)
-- Release tag: `v<major>.<minor>.<patch>` (for example `v0.4.0`)
+- Release tag: `v<major>.<minor>.<patch>` (for example `v0.4.1`)
 
-The current project version is **0.4.0**. The historical `v0.1.0` GitHub Release assets were
+The current project version is **0.4.1**. The historical `v0.1.0` GitHub Release assets were
 refreshed once on 2026-12-22 without moving that tag; normal tagged releases use the tagged
 workflow and never overwrite existing release assets.
 
@@ -26,8 +26,8 @@ version and RPM release field:
 
 | Kind | Expected filename |
 | --- | --- |
-| Linux x64 — Debian/Ubuntu | `Kordexa_<version>_amd64.deb` (currently `Kordexa_0.4.0_amd64.deb`) |
-| Linux x64 — Fedora/RHEL-family | `Kordexa-<version>-<rpm-release>.x86_64.rpm` (currently `Kordexa-0.4.0-1.x86_64.rpm`) |
+| Linux x64 — Debian/Ubuntu | `Kordexa_<version>_amd64.deb` (currently `Kordexa_0.4.1_amd64.deb`) |
+| Linux x64 — Fedora/RHEL-family | `Kordexa-<version>-<rpm-release>.x86_64.rpm` (currently `Kordexa-0.4.1-1.x86_64.rpm`) |
 | Windows x64 | `Kordexa-Setup-x64.exe` |
 | Signed updater signatures | `<installer>.sig` for each of the three installers above |
 | Static updater manifest | `update-manifest.json` |
@@ -37,7 +37,7 @@ version and RPM release field:
 `https://github.com/hmntaphuyal/kordexa/releases/latest/download/update-manifest.json`. It
 contains `version`, `notes`, `pub_date` and per-target entries (`linux-x86_64-deb`,
 `linux-x86_64-rpm`, `windows-x86_64-nsis`) with exact GitHub Release asset URLs and matching
-`.sig` contents. Release notes for the current line are `docs/release-notes/v0.4.0.md`.
+`.sig` contents. Release notes for the current line are `docs/release-notes/v0.4.1.md`.
 
 ## Signing keys and GitHub Actions secrets
 
@@ -152,8 +152,8 @@ version-specific file. Required content:
 - `## Downloads` table with actual release asset links (including `update-manifest.json` and
   `.sig` files) and a `https://github.com/hmntaphuyal/kordexa/releases/latest` reference; do not
   link an installer asset until it actually exists in a published release.
-- Debian/Ubuntu command `sudo apt install ./Kordexa_0.4.0_amd64.deb` (versioned to the release).
-- RPM-family command `sudo dnf install ./Kordexa-0.4.0-1.x86_64.rpm` (versioned to the release).
+- Debian/Ubuntu command `sudo apt install ./Kordexa_0.4.1_amd64.deb` (versioned to the release).
+- RPM-family command `sudo dnf install ./Kordexa-0.4.1-1.x86_64.rpm` (versioned to the release).
 - Windows installer guidance (`Kordexa-Setup-x64.exe`, per-user NSIS install, WebView2 bootstrapper
   behavior).
 - Explanation of signed updater `.sig` files/`update-manifest.json` validated by the embedded
@@ -162,9 +162,10 @@ version-specific file. Required content:
 - SHA-256 verification commands and an explanation that a checksum verifies file integrity but is
   **not** a digital signature and does not prove publisher identity or OS code signing.
 
-The v0.4.0 notes describe the bounded Rust terminal work, signed updater, four themes, font
-customization, semantic highlighting, release automation changes and honest verification scope.
-Historical v0.3.x/v0.2.x/v0.1.x notes remain as published records.
+The v0.4.1 notes describe the native clipboard paste fixes and verification scope; v0.4.0
+notes describe the bounded Rust terminal work, signed updater, four themes, font customization,
+semantic highlighting and release automation changes. Historical v0.3.x/v0.2.x/v0.1.x notes
+remain as published records.
 
 ## After publishing
 
@@ -182,7 +183,7 @@ Historical v0.3.x/v0.2.x/v0.1.x notes remain as published records.
 
 ## Signing status
 
-Tagged release builds in v0.4.0 include Tauri updater `.sig` files and `update-manifest.json`
+Tagged release builds in v0.4.1 include Tauri updater `.sig` files and `update-manifest.json`
 verified by the embedded public key. OS code signing is still not configured: there is no
 Windows Authenticode signature, GPG package signature or Linux repository signing. Ordinary
 local/CI builds without `TAURI_SIGNING_PRIVATE_KEY` are unsigned and produce no `.sig` files.

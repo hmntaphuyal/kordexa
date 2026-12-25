@@ -32,7 +32,7 @@ See [WINDOWS_BUILD.md](WINDOWS_BUILD.md) for native installer build and verifica
 - Xcode Command Line Tools
 - Rust stable
 
-macOS source builds are not packaged or tested for v0.4.0.
+macOS source builds are not packaged or tested for v0.4.1.
 
 ## Install and run
 
@@ -69,7 +69,7 @@ bash scripts/validate-rpm.sh            # validate staged RPM metadata/payload/d
 pwsh ./scripts/build-windows.ps1        # npm ci + NSIS installer + stage artifacts/ on Windows
 node scripts/check-versions.mjs         # verify all version fields agree
 node scripts/stage-artifacts.mjs rpm    # or deb/linux/windows/exe
-node scripts/generate-update-manifest.mjs artifacts --tag v0.4.0 --notes-file <notes>
+node scripts/generate-update-manifest.mjs artifacts --tag v0.4.1 --notes-file <notes>
 node scripts/validate-artifacts.mjs artifacts --release
 node scripts/checksums.mjs artifacts --strict
 ```

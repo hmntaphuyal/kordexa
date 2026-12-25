@@ -8,10 +8,10 @@ backend. Builds are reproducible from the committed `package-lock.json` and
 
 | Host | Release output | Status |
 | --- | --- | --- |
-| Ubuntu/Debian x64 | `Kordexa_0.4.0_amd64.deb` | Supported, built and smoke-tested locally; published in the v0.4.0 release |
-| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.4.0-1.x86_64.rpm` | Published in the v0.4.0 release; built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
-| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; the v0.4.0 release includes the Windows installer, but it has not been installed or runtime-tested on Windows |
-| macOS | Source only | Not packaged or tested for v0.4.0 |
+| Ubuntu/Debian x64 | `Kordexa_0.4.1_amd64.deb` | Supported; v0.4.0 is the latest published Linux package and v0.4.1 uses the same build configuration |
+| Debian/Ubuntu x64 (Tauri Rust RPM bundler) | `Kordexa-0.4.1-1.x86_64.rpm` | Configured for tagged builds; v0.4.0 is the latest published RPM, built and metadata/payload-validated in CI on Ubuntu 24.04 and locally without Fedora/RHEL tooling; not runtime-tested on Fedora/RHEL-family |
+| Windows x64 | `Kordexa-Setup-x64.exe` (NSIS) | Configured for and built on the native Windows GitHub Actions runner; v0.4.0 is the latest published installer and has not been installed or runtime-tested on Windows |
+| macOS | Source only | Not packaged or tested for v0.4.1 |
 
 ## Prerequisites
 
@@ -52,7 +52,7 @@ frontend build above is useful when validating the frontend independently.
 | Command | Purpose |
 | --- | --- |
 | `node scripts/check-versions.mjs` | Verifies `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json` versions agree |
-| `node scripts/check-versions.mjs --tag v0.4.0` | Also verifies a release tag matches the project version |
+| `node scripts/check-versions.mjs --tag v0.4.1` | Also verifies a release tag matches the project version |
 | `./scripts/verify.sh` | Runs version check, lint, typecheck, production frontend build, `cargo fmt --check`, clippy and Rust tests |
 | `./scripts/build-linux.sh [deb\|rpm\|all] [--skip-install]` | Runs `npm ci` (unless skipped), verifies versions and builds/stages the selected Linux package(s); default is `deb`. When `TAURI_SIGNING_PRIVATE_KEY` is set, enables `createUpdaterArtifacts` and stages the `.sig` file; otherwise remains unsigned |
 | `bash scripts/validate-rpm.sh [path]` | Validates an RPM's metadata, exact payload, runtime dependencies, file modes/ownership, desktop entry, license/notices and internal digests using rpm query tools with a temporary rpmdb; runs `rpmlint` when available |
@@ -69,13 +69,13 @@ Build output, `node_modules/`, `src-tauri/target/` and `artifacts/` are ignored 
 
 | Platform | Public filename | Tauri bundle source |
 | --- | --- | --- |
-| Linux x64 (Debian/Ubuntu) | `Kordexa_0.4.0_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
-| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.4.0-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
+| Linux x64 (Debian/Ubuntu) | `Kordexa_0.4.1_amd64.deb` | `src-tauri/target/release/bundle/deb/` |
+| Linux x64 (Fedora/RHEL-family) | `Kordexa-0.4.1-1.x86_64.rpm` | `src-tauri/target/release/bundle/rpm/` |
 | Windows x64 | `Kordexa-Setup-x64.exe` | `src-tauri/target/release/bundle/nsis/` |
 
 The staging script verifies that Tauri's generated `.deb`, `.rpm` and NSIS filenames exactly
 match the expected public names (the Windows workflow copies Tauri's
-`Kordexa_0.4.0_x64-setup.exe` to `Kordexa-Setup-x64.exe`). Signed builds also produce
+`Kordexa_0.4.1_x64-setup.exe` to `Kordexa-Setup-x64.exe`). Signed builds also produce
 `<installer>.sig` files for each installer; tagged releases add `update-manifest.json` generated
 from those signatures. `SHA256SUMS.txt` covers the actual expected installers, `.sig` files and
 manifest for the current version and fails if an expected installer is missing. See

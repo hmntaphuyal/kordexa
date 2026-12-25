@@ -33,6 +33,7 @@ and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | `serde`, `serde_json` | Serialization for typed commands and updater manifest/events | MIT OR Apache-2.0 |
 | `semver` | Update version comparison/validation | MIT OR Apache-2.0 |
 | `tauri-plugin-updater` | Signed HTTPS update checks/downloads/install and public-key verification | Apache-2.0 OR MIT |
+| `arboard` (`wayland-data-control`) | In-process OS clipboard read/write for terminal copy/paste and Notes-to-terminal paste on Linux/X11, Linux/Wayland, Windows and macOS | MIT OR Apache-2.0 |
 | `rusqlite` (`bundled`, `backup`) | SQLite persistence and online backup API via bundled SQLite | MIT |
 | `keyring` | OS credential manager integration (Secret Service, Credential Manager, Keychain) | MIT OR Apache-2.0 |
 | `keyring-core` | Cross-store credential enumeration for positively owned Kordexa cleanup | MIT OR Apache-2.0 |

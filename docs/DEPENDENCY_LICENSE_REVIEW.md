@@ -1,22 +1,26 @@
 # Dependency Licence Review
 
-Review date: 2026-12-21 (Kordexa v0.1.0); v0.4.0 lockfile update noted 2026-12-24
+Review date: 2026-12-21 (Kordexa v0.1.0); v0.4.0 lockfile update noted 2026-12-24; v0.4.1
+lockfile update noted 2026-12-25
 
-This review covers all resolved npm and Rust dependencies at the v0.1.0 locks
-(`package-lock.json`, `src-tauri/Cargo.lock`). It is a licence inventory and compliance assessment,
+This review began with the v0.1.0 locks (`package-lock.json`, `src-tauri/Cargo.lock`) and is
+refreshed with each lockfile change. It is a licence inventory and compliance assessment,
 not legal advice; maintainers should re-run the checks whenever dependencies change. The v0.4.0
-locks (`package-lock.json` and 505-crate `src-tauri/Cargo.lock`) add `tauri-plugin-updater`
+locks (`package-lock.json` and 505-crate `src-tauri/Cargo.lock`) added `tauri-plugin-updater`
 (Apache-2.0 OR MIT), `semver` (MIT OR Apache-2.0) and `serde_json` (MIT OR Apache-2.0) plus
-their permissive transitive dependencies; the historical v0.1.0 licence distribution tables below
-are retained as the baseline and should be regenerated with the commands at the end for a full
-line-by-line inventory.
+their permissive transitive dependencies. The v0.4.1 locks (`package-lock.json` and 527-crate
+`src-tauri/Cargo.lock`) add `arboard` 3.7.0 (`MIT OR Apache-2.0`) with `wayland-data-control`
+and its transitive X11/Wayland/Windows clipboard crates (`wayland-*`, `wl-clipboard-rs`,
+`clipboard-win`, `error-code`, `os_pipe`, `quick-xml`, `tree_magic_mini`, `x11rb` dependencies
+and related helpers). All entries declare recognised permissive licences; no GPL/AGPL or
+proprietary dependency was added.
 
 ## Method
 
 | Ecosystem | Command / source | Result |
 | --- | --- | --- |
 | Frontend | `npm ci` + inspection of `license` fields in `package-lock.json` | 110 package entries with declared licences; none unreviewed |
-| Rust | `cargo metadata --format-version 1` (456 resolved package entries) | All entries declare recognised licences; no missing `license` fields |
+| Rust | `cargo metadata --format-version 1` (527 resolved package entries) | All entries declare recognised licences; no missing `license` fields |
 | Vulnerability data | `npm audit --omit=dev --audit-level=high`; `cargo audit --file src-tauri/Cargo.lock` | See [SECURITY_REVIEW.md](SECURITY_REVIEW.md) |
 
 `package-lock.json` and `src-tauri/Cargo.lock` are committed and are the authoritative resolved
@@ -46,23 +50,27 @@ Direct dependencies: React/React DOM (MIT), xterm.js and its Fit/Search/Unicode1
 
 ## Rust (cargo) summary
 
-Licence expressions across all 456 resolved package entries from `cargo metadata`:
+Licence expressions across all 527 resolved package entries from `cargo metadata`:
 
 | Licence expression | Entries |
 | --- | ---: |
-| MIT OR Apache-2.0 | 203 |
-| MIT | 112 |
-| Apache-2.0 OR MIT | 51 |
+| MIT OR Apache-2.0 | 240 |
+| MIT | 127 |
+| Apache-2.0 OR MIT | 54 |
 | Unicode-3.0 | 18 |
-| Zlib OR Apache-2.0 OR MIT | 16 |
-| MIT/Apache-2.0 | 13 |
+| Zlib OR Apache-2.0 OR MIT | 17 |
+| MIT/Apache-2.0 | 15 |
 | MPL-2.0 | 5 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 5 |
 | Unlicense OR MIT | 4 |
+| Apache-2.0 | 4 |
+| BSD-3-Clause | 3 |
 | Apache-2.0/MIT | 3 |
-| Apache-2.0 | 3 |
-| BSD-3-Clause | 2 |
-| Zlib | 2 |
+| Zlib | 3 |
+| Apache-2.0 OR ISC OR MIT | 3 |
+| ISC | 3 |
+| BSL-1.0 | 2 |
+| CC0-1.0 OR MIT-0 OR Apache-2.0 | 2 |
 | MIT OR Zlib OR Apache-2.0 | 2 |
 | BSD-3-Clause OR MIT OR Apache-2.0 | 2 |
 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | 2 |
@@ -72,12 +80,12 @@ Licence expressions across all 456 resolved package entries from `cargo metadata
 | BSD-3-Clause AND MIT | 1 |
 | BSD-3-Clause/MIT | 1 |
 | Apache-2.0 AND MIT | 1 |
-| CC0-1.0 OR MIT-0 OR Apache-2.0 | 1 |
 | Apache-2.0 / MIT | 1 |
-| ISC | 1 |
+| Apache-2.0 AND ISC | 1 |
 | Apache-2.0 WITH LLVM-exception | 1 |
-| `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
-| **Total** | **456** |
+| (MIT OR Apache-2.0) AND Unicode-3.0 | 1 |
+| CDLA-Permissive-2.0 | 1 |
+| **Total** | **527** |
 
 Every entry has a recognised SPDX-style licence expression. No GPL/AGPL or unlicensed crate was
 found.
@@ -92,7 +100,9 @@ found.
 | `r-efi` 5.3.0, 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | Dual/triple choice; Kordexa relies on the permissive MIT/Apache-2.0 option. Included only for UEFI target support in transitive tooling. |
 | ICU crates (`icu_*`, `tinystr`, `writeable`, `yoke*`, `zerovec*`, `zerofrom*`, `zerotrie`, `litemap`, `potential_utf`, `unicode-ident`) | Unicode-3.0 / MIT / Apache-2.0 | Permissive Unicode licence with attribution/notice requirements; included in third-party notices. |
 | `adler2` | 0BSD | Permissive; no attribution required (notice still included). |
+| `webpki-root-certs` 1.0.12 | CDLA-Permissive-2.0 | Transitive TLS root-certificate data for update/network dependencies; data is redistributed unmodified under the community data licence. |
 | `dunce` | CC0-1.0 OR MIT-0 OR Apache-2.0 | Permissive alternative. |
+| `clipboard-win` 5.5.1, `error-code` 3.4.0 | BSL-1.0 | Transitive Windows clipboard helpers through `arboard`; Boost Software License 1.0 is permissive and requires no source disclosure. |
 
 ### System libraries
 

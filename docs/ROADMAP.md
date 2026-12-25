@@ -19,6 +19,7 @@ notes; it does not imply every operating system or desktop distribution has been
 | 11. TACACS Import & Connection Polish | Right-click TACACS bar Add/Import context menu, TACACS button-bar text import with keyring storage and preview, About in status bar, automatic saved/temporary connections, toolbar Reconnect | **Complete** |
 | 12. Public Release Readiness | CI/build/release workflows, version/checksum/artifact scripts, Apache-2.0 notices, dependency/security/performance reviews, Linux `.deb`, Linux `.rpm` and Windows NSIS packaging | **Complete** (see release verification notes for built/installed/tested boundaries); native Fedora/RHEL-family runtime testing still pending |
 | 13. Bounded Terminal Core, Themes, Fonts & Signed Updater | Bounded input/output queues and batched output, retained native search, semantic highlighting, four named themes, terminal font customization, signed `tauri-plugin-updater` integration with manifest/signature release automation | **Implemented and covered by Rust/script/UI checks in v0.4.0**; native Fedora/RHEL/Windows runtime and end-to-end published-update installation remain environment-dependent verification items |
+| 14. Native Clipboard Paste Reliability | In-process `arboard` OS clipboard access on a blocking worker thread, right-click capture-phase paste, Notes-to-terminal paste, safe fallback behavior | **Implemented and covered by Rust/UI checks in v0.4.1**; native Windows/macOS and Wayland compositor runtime verification remain environment-dependent |
 
 ## Milestone notes
 

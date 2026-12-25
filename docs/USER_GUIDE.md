@@ -2,9 +2,9 @@
 
 ## Download and Install
 
-The current release line is **v0.4.0**. Use the version-independent
+The latest published release is **v0.4.0**. Use the version-independent
 [latest release page](https://github.com/hmntaphuyal/kordexa/releases/latest) to find the newest
-release, and download assets only from the official GitHub Release.
+published release, and download assets only from the official GitHub Release.
 
 | Platform | Download | Install / notes |
 | --- | --- | --- |
@@ -166,6 +166,9 @@ typing `DELETE`; a second explicit confirmation is required before execution.
 - `Ctrl/Cmd+B` toggles the sidebar, `Ctrl/Cmd+J` toggles the bottom notes panel, `Ctrl/Cmd+N` opens
   New Session, `Ctrl/Cmd+Shift+O` opens Quick Connect and `Ctrl/Cmd+W` closes the active tab.
 - `Ctrl/Cmd+Tab` / `Ctrl/Cmd+Shift+Tab` switch tabs.
+- Selecting terminal text copies it to the OS clipboard automatically. Right-click a connected
+  terminal or press `Ctrl+Shift+V` / `Shift+Insert` to paste the current system clipboard; text
+  copied from the Notes panel or another application pastes through the same path.
 
 ## Telnet Security & Troubleshooting
 

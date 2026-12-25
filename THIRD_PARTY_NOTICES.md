@@ -1,7 +1,7 @@
 # Third-Party Notices
 
 Kordexa is licensed under the Apache License, Version 2.0 (`LICENSE`). This file summarises
-third-party components used by Kordexa v0.1.0; it does not replace the full licence texts shipped
+third-party components used by Kordexa v0.4.1; it does not replace the full licence texts shipped
 with each dependency. Exact versions are pinned in `package-lock.json` and
 `src-tauri/Cargo.lock`. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md),
 [docs/DEPENDENCY_LICENSE_REVIEW.md](docs/DEPENDENCY_LICENSE_REVIEW.md) and
@@ -11,7 +11,8 @@ with each dependency. Exact versions are pinned in `package-lock.json` and
 
 | Crate | Licence |
 | --- | --- |
-| `tauri` 2.x, `tauri-build` 2.x, `tauri-plugin-dialog` 2.x, `tauri-plugin-opener` 2.x | Apache-2.0 OR MIT |
+| `tauri` 2.x, `tauri-build` 2.x, `tauri-plugin-dialog` 2.x, `tauri-plugin-opener` 2.x, `tauri-plugin-updater` 2.x | Apache-2.0 OR MIT |
+| `arboard` 3.7.x | MIT OR Apache-2.0 |
 | `serde` 1.x, `serde_json` 1.x | MIT OR Apache-2.0 |
 | `rusqlite` 0.44.x with bundled SQLite (backup feature includes `libsqlite3-sys`) | MIT (SQLite itself is public domain) |
 | `keyring` 4.2.x (with platform-native stores), `keyring-core` 1.1.x | MIT OR Apache-2.0 |
@@ -33,6 +34,8 @@ Selected transitive components with notice or weak-copyleft terms:
   `wasip2`, `wit-bindgen`.
 - **BSD-3-Clause**: `brotli`, `brotli-decompressor`, `alloc-no-stdlib`, `alloc-stdlib`,
   `num_enum`, `num_enum_derive`.
+- **BSL-1.0**: `clipboard-win`, `error-code` (transitive through `arboard` on Windows).
+- **CDLA-Permissive-2.0**: `webpki-root-certs` (transitive TLS root certificates bundled by update/network dependencies).
 - **0BSD**: `adler2`. **ISC**: `libloading`. **CC0-1.0 OR MIT-0 OR Apache-2.0**: `dunce`.
 - **Unlicense OR MIT**: `aho-corasick`, `byteorder`, `memchr`, `same-file`, `walkdir`,
   `winapi-util`.

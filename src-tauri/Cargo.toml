@@ -1,6 +1,6 @@
 [package]
 name = "kordexa"
-version = "0.4.0"
+version = "0.4.1"
 description = "Kordexa — Network Terminal & Management"
 authors = ["Kordexa Contributors"]
 license = "Apache-2.0"
@@ -16,6 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 base64 = "0.23"
 futures-util = "0.3"
 getrandom = "0.3"
