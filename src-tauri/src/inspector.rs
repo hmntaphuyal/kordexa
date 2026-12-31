@@ -167,7 +167,11 @@ pub fn detect_input_type(raw: &str) -> Option<DetectedInput> {
         } else if dbm >= -28.0 {
             ("warning", "RX Marginal", "Optical signal is getting weak")
         } else {
-            ("error", "RX Weak / Alarm", "Check fiber attenuation / splice")
+            (
+                "error",
+                "RX Weak / Alarm",
+                "Check fiber attenuation / splice",
+            )
         };
         return Some(DetectedInput {
             kind: "optical".to_string(),
@@ -269,7 +273,10 @@ mod tests {
         assert_eq!(detect_input_type("-18.4 dBm").unwrap().color, "up");
         assert_eq!(detect_input_type("-26.5 dBm").unwrap().color, "warning");
         assert_eq!(detect_input_type("-30.2 dBm").unwrap().color, "error");
-        assert_eq!(detect_input_type("display ont info 0 all").unwrap().kind, "cli");
+        assert_eq!(
+            detect_input_type("display ont info 0 all").unwrap().kind,
+            "cli"
+        );
         assert_eq!(detect_input_type("a\nb").unwrap().kind, "script");
     }
 }
