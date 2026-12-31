@@ -36,9 +36,9 @@ export const TERMINAL_FONT_OPTIONS: TerminalFontOption[] = [
     label: 'System Monospace',
     probeFamily: null,
     cssStack:
-      "'JetBrains Mono', 'Cascadia Mono', 'Fira Code', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
+      "'DejaVu Sans Mono', 'Liberation Mono', 'Ubuntu Mono', 'Noto Sans Mono', 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
     license: 'Depends on the fonts installed by your operating system',
-    description: 'Picks the first available face from the system monospace stack.',
+    description: 'Matches native Linux/GNOME Terminal monospace rendering.',
   },
   {
     id: 'jetbrains-mono',
@@ -90,7 +90,7 @@ export type TerminalFontWeight = (typeof TERMINAL_FONT_WEIGHTS)[number];
 export const MIN_TERMINAL_LINE_HEIGHT = 0.9;
 export const MAX_TERMINAL_LINE_HEIGHT = 2.0;
 export const TERMINAL_LINE_HEIGHT_STEP = 0.05;
-export const DEFAULT_TERMINAL_LINE_HEIGHT = 1.25;
+export const DEFAULT_TERMINAL_LINE_HEIGHT = 1.15;
 export const DEFAULT_TERMINAL_LIGATURES = true;
 export const DEFAULT_SEMANTIC_HIGHLIGHTING = true;
 

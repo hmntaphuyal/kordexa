@@ -62,12 +62,24 @@ const RULES: SemanticRule[] = [
   {
     kind: 'warning',
     pattern:
-      /\b(?:WARNING|Warning|warning|WARN|warn|degraded|Degraded|flapping|Flapping|half|Half)\b/g,
+      /\b(?:WARNING|Warning|warning|WARN|warn|degraded|Degraded|flapping|Flapping|half|Half|dying[\s-]gasp|Dying[\s-]gasp|DYING[\s-]GASP|pending|Pending|retrying|Retrying)\b/g,
   },
   {
     kind: 'error',
     pattern:
-      /\b(?:ERROR|Error|error|FAILED|Failed|failed|FAIL|fail|failure|Failure|denied|Denied|refused|Refused|timeout|Timeout|timed out|Timed out|critical|Critical|CRITICAL|alert|Alert|ALERT|emergency|Emergency)\b/g,
+      /\b(?:ERROR|Error|error|FAILED|Failed|failed|FAIL|fail|failure|Failure|denied|Denied|refused|Refused|timeout|Timeout|timed out|Timed out|critical|Critical|CRITICAL|alert|Alert|ALERT|emergency|Emergency|LOSi?|LOFi?|LOS|LOF|fault|Fault|FAULT|alarm|Alarm|ALARM|power[\s-]fail|Power[\s-]fail)\b/g,
+  },
+  {
+    kind: 'up',
+    pattern: /-(?:1[0-9]|2[0-4])(?:\.\d+)?\s?dBm\b/gi,
+  },
+  {
+    kind: 'warning',
+    pattern: /-2[5-7](?:\.\d+)?\s?dBm\b/gi,
+  },
+  {
+    kind: 'error',
+    pattern: /-(?:2[8-9]|3[0-9]|4[0-9])(?:\.\d+)?\s?dBm\b/gi,
   },
 ];
 

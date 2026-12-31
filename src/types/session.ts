@@ -17,6 +17,8 @@ export interface SavedSession {
   emulation: string | null;
   encoding: string | null;
   description: string | null;
+  scope: string;
+  syncGroupId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -25,6 +27,8 @@ export interface SessionFolder {
   id: string;
   name: string;
   parentId: string | null;
+  scope: string;
+  syncGroupId: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

@@ -224,7 +224,10 @@ pub fn list_syncable_tacacs_credentials(
     items.retain(|item| {
         item.sync_enabled
             && match group_id {
-                Some(gid) => item.sync_group_id.as_deref() == Some(gid) || item.scope == "shared",
+                Some(gid) => {
+                    item.sync_group_id.as_deref() == Some(gid)
+                        || (item.scope == "shared" && item.sync_group_id.is_none())
+                }
                 None => true,
             }
     });

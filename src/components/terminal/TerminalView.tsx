@@ -90,8 +90,8 @@ export function TerminalView({
       // Required by @xterm/addon-unicode11 and semantic decorations to register.
       allowProposedApi: true,
       convertEol: false,
-      cursorBlink: false,
-      cursorStyle: 'bar',
+      cursorBlink: true,
+      cursorStyle: 'block',
       disableStdin: true,
       fontFamily: terminalFontStack(initialFont.fontFamily),
       fontSize: initialFont.fontSize,

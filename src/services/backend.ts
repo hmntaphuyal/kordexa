@@ -28,6 +28,7 @@ import type {
   SyncGroup,
   SyncMember,
   SyncPeerRecord,
+  SyncPullResult,
   SyncReceiverInfo,
   SyncVersionSummary,
   TacacsCredential,
@@ -153,6 +154,25 @@ export interface XmlImportReport {
 export async function importSessionsXml(xml: string): Promise<XmlImportReport> {
   requireDesktopBackend();
   return invoke<XmlImportReport>('import_sessions_xml', { xml });
+}
+
+export interface DetectedInput {
+  kind: string;
+  label: string;
+  color: string;
+  hint: string | null;
+  normalized: string | null;
+}
+
+export async function detectInputType(text: string): Promise<DetectedInput | null> {
+  if (!text.trim() || !isTauri()) {
+    return null;
+  }
+  try {
+    return await invoke<DetectedInput | null>('detect_input_type_cmd', { text });
+  } catch {
+    return null;
+  }
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
@@ -619,6 +639,21 @@ export async function syncAddPeer(
 ): Promise<SyncPeerRecord> {
   requireDesktopBackend();
   return invoke<SyncPeerRecord>('sync_add_peer', { groupId, address, port });
+}
+
+export async function syncPullLatest(groupId: string): Promise<SyncPullResult> {
+  requireDesktopBackend();
+  return invoke<SyncPullResult>('sync_pull_latest', { groupId });
+}
+
+export async function syncSetSharedScope(
+  groupId: string,
+  recordType: 'session' | 'folder' | 'tacacs_credential',
+  recordId: string,
+  shared: boolean,
+): Promise<void> {
+  requireDesktopBackend();
+  await invoke('sync_set_shared_scope', { groupId, recordType, recordId, shared });
 }
 
 // --- Data Management ---

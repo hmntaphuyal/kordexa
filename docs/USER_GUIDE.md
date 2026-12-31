@@ -247,8 +247,15 @@ Click the **Sync icon** in the top header to:
   pending invitations, versions, peers, audit events and receiver status. The Members and Overview
   tabs also poll periodically so an arriving join request appears without restarting Kordexa.
 - Manage members, roles, temporary hosting, pause/resume, and key rotation. Pending devices appear
-  in the Members tab with **Approve** / **Reject** actions.
-- Explicitly **Publish / Sync Now** to create immutable signed versions.
+  in the Members tab with **Approve** / **Reject** actions only on the Owner device (or for a
+  member explicitly delegated Manage Members permission).
+- Open **Shared Data** to mark local sessions, folders and sync-enabled TACACS entries as shared
+  with the active group (roles with Edit Shared permission only), then explicitly
+  **Publish / Sync Now** to create immutable signed versions.
+- On a joined device, click **Overview → Sync Now (Download Latest)** after the Owner approves the
+  device and publishes a version. This confirms approval, downloads the latest verified published
+  version from saved peers (Owner endpoints from the invitation code or added under Peers), and
+  applies shared records while leaving personal records untouched.
 - Export full/incremental portable JSON packages or validate/preview/apply offline imports.
 - Restore older versions as new official versions without erasing history.
 - Remove an unwanted or mistyped group with **Delete / Leave Group**. This is a local removal

@@ -3,6 +3,7 @@ mod credentials;
 mod data_management;
 mod database;
 mod error;
+mod inspector;
 mod models;
 mod services;
 mod state;
@@ -38,9 +39,9 @@ use commands::{
         sync_export_package, sync_group_invitation, sync_import_join_request_code,
         sync_invitation_code, sync_join_group, sync_join_group_by_code, sync_list_audit,
         sync_list_groups, sync_list_members, sync_list_peers, sync_list_versions,
-        sync_preview_import, sync_publish_version, sync_receiver_info, sync_restore_version,
-        sync_rotate_key, sync_set_hosting, sync_set_paused, sync_transfer_ownership,
-        sync_update_member,
+        sync_preview_import, sync_publish_version, sync_pull_latest, sync_receiver_info,
+        sync_restore_version, sync_rotate_key, sync_set_hosting, sync_set_paused,
+        sync_set_shared_scope, sync_transfer_ownership, sync_update_member,
     },
     tacacs::{
         autofill_tacacs_login, create_tacacs, delete_tacacs, execute_tacacs_button,
@@ -109,6 +110,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            inspector::detect_input_type_cmd,
             clipboard_read_text,
             clipboard_write_text,
             import_sessions_xml,
@@ -178,6 +180,8 @@ pub fn run() {
             sync_list_audit,
             sync_list_peers,
             sync_add_peer,
+            sync_pull_latest,
+            sync_set_shared_scope,
         ])
         .build(tauri::generate_context!());
 

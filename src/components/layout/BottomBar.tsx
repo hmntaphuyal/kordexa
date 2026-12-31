@@ -1,10 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  WheelEvent as ReactWheelEvent,
+} from 'react';
 
+import {
+  clipboardWriteText,
+  detectInputType,
+  getTacacsSendString,
+  type DetectedInput,
+} from '../../services/backend';
 import { shortcut } from '../../services/platform';
 import type { ButtonIconColor, TacacsCredential } from '../../types/sync';
 import { ContextMenu } from '../common/ContextMenu';
-import { EditIcon, MinusIcon, PlusIcon, SendIcon, UploadIcon } from '../common/icons';
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EditIcon,
+  MinusIcon,
+  PlusIcon,
+  SearchIcon,
+  SendIcon,
+  UploadIcon,
+} from '../common/icons';
 
 const NOTES_STORAGE_KEY = 'kordexa.notesBar.text';
 const NOTES_HEIGHT_KEY = 'kordexa.notesBar.height';
@@ -23,6 +43,21 @@ export const BUTTON_COLOR_MAP: Record<ButtonIconColor, string> = {
   black: '#111827',
 };
 
+function formatSendStringForPreview(raw: string): string {
+  return raw
+    .replace(/\r\n/g, '\\n')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t');
+}
+
+interface HoverPreviewState {
+  button: TacacsCredential;
+  x: number;
+  y: number;
+  sendString: string | null | undefined;
+}
+
 interface BottomBarProps {
   buttons: TacacsCredential[];
   activeConnectionId: string | null;
@@ -38,9 +73,11 @@ interface BottomBarProps {
 
 /**
  * Bottom panel combining:
- * 1. A resizable Notes / "Send commands to active session" scratchpad bar.
- * 2. The TACACS color-dot Button Bar with `+` (add) and right-click
- *    import/add actions.
+ * 1. A resizable Notes / "Send commands to active session" scratchpad bar with
+ *    live Rust-powered input/data-type detection and one-click MAC conversion.
+ * 2. A scrollable TACACS color-dot Button Bar with left/right arrows, mouse-wheel
+ *    horizontal scroll, hover Send String tooltip, searchable "More" overflow
+ *    menu, and `+` / right-click add/import actions.
  */
 export function BottomBar({
   buttons,
@@ -73,12 +110,28 @@ export function BottomBar({
     return DEFAULT_NOTES_HEIGHT;
   });
   const [selectedBar, setSelectedBar] = useState('Default');
+  const [detected, setDetected] = useState<DetectedInput | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     button: TacacsCredential | null;
   } | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreFilter, setMoreFilter] = useState('');
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [hoverPreview, setHoverPreview] = useState<HoverPreviewState | null>(null);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
+  const previewCacheRef = useRef<Map<string, string | null>>(new Map());
+  const hoverIdRef = useRef<string | null>(null);
+
+  // Drop cached send strings whenever the button list changes (e.g. after edit/delete).
+  useEffect(() => {
+    previewCacheRef.current.clear();
+  }, [buttons]);
 
   useEffect(() => {
     try {
@@ -86,6 +139,22 @@ export function BottomBar({
     } catch {
       // ignore
     }
+    if (!notes.trim()) {
+      setDetected(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void detectInputType(notes).then((res) => {
+        if (!cancelled) {
+          setDetected(res);
+        }
+      });
+    }, 60);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [notes]);
 
   useEffect(() => {
@@ -117,6 +186,26 @@ export function BottomBar({
     };
   }, []);
 
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
   const startResize = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     dragStartRef.current = { y: event.clientY, height };
@@ -137,6 +226,100 @@ export function BottomBar({
     [buttons, selectedBar],
   );
 
+  const filteredMoreButtons = useMemo(() => {
+    const query = moreFilter.trim().toLowerCase();
+    if (!query) return visibleButtons;
+    return visibleButtons.filter(
+      (btn) =>
+        btn.name.toLowerCase().includes(query) ||
+        (btn.description ?? '').toLowerCase().includes(query),
+    );
+  }, [moreFilter, visibleButtons]);
+
+  const updateScrollState = useCallback(() => {
+    const el = listRef.current;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    setCanScrollLeft(el.scrollLeft > 1);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  }, []);
+
+  useEffect(() => {
+    updateScrollState();
+    const el = listRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(updateScrollState);
+    observer.observe(el);
+    window.addEventListener('resize', updateScrollState);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, [updateScrollState, visibleButtons]);
+
+  const scrollButtons = (direction: -1 | 1) => {
+    const el = listRef.current;
+    if (!el) return;
+    const step = Math.max(160, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
+
+  const handleListWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+    const el = listRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+    }
+  };
+
+  const handleButtonHoverEnter = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    btn: TacacsCredential,
+  ) => {
+    if (btn.disableTooltip) {
+      setHoverPreview(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const centerX = Math.min(window.innerWidth - 180, Math.max(16, rect.left + rect.width / 2));
+    const topY = Math.max(16, rect.top - 8);
+    hoverIdRef.current = btn.id;
+
+    const cached = previewCacheRef.current.has(btn.id)
+      ? previewCacheRef.current.get(btn.id)
+      : undefined;
+    setHoverPreview({ button: btn, x: centerX, y: topY, sendString: cached });
+
+    if (cached === undefined) {
+      void getTacacsSendString(btn.id)
+        .then((value) => {
+          previewCacheRef.current.set(btn.id, value);
+          if (hoverIdRef.current === btn.id) {
+            setHoverPreview((prev) =>
+              prev && prev.button.id === btn.id ? { ...prev, sendString: value } : prev,
+            );
+          }
+        })
+        .catch(() => {
+          previewCacheRef.current.set(btn.id, null);
+          if (hoverIdRef.current === btn.id) {
+            setHoverPreview((prev) =>
+              prev && prev.button.id === btn.id ? { ...prev, sendString: null } : prev,
+            );
+          }
+        });
+    }
+  };
+
+  const handleButtonHoverLeave = () => {
+    hoverIdRef.current = null;
+    setHoverPreview(null);
+  };
+
   const openBarContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('button')) {
       return;
@@ -151,6 +334,7 @@ export function BottomBar({
   ) => {
     event.preventDefault();
     event.stopPropagation();
+    handleButtonHoverLeave();
     setContextMenu({ x: event.clientX, y: event.clientY, button });
   };
 
@@ -167,6 +351,8 @@ export function BottomBar({
     }
   };
 
+  const hasOverflow = canScrollLeft || canScrollRight;
+
   return (
     <div className="bottom-bar" aria-label="Command notes and TACACS button bar">
       {notesOpen ? (
@@ -180,7 +366,35 @@ export function BottomBar({
             title="Drag up or down to resize notes bar"
           />
           <div className="notes-bar__header">
-            <span className="notes-bar__title">Notes / Send commands</span>
+            <div className="notes-bar__meta">
+              <span className="notes-bar__title">Notes / Send commands</span>
+              {detected ? (
+                <span
+                  className="meta-chip"
+                  title={detected.hint ?? undefined}
+                  style={{
+                    color: `var(--semantic-${detected.color}, var(--color-accent))`,
+                    borderColor: `var(--semantic-${detected.color}, var(--color-border-strong))`,
+                  }}
+                >
+                  {detected.label}
+                </span>
+              ) : null}
+              {detected?.normalized ? (
+                <button
+                  type="button"
+                  className="button button--ghost button--sm notes-bar__convert"
+                  onClick={() => {
+                    const value = detected.normalized ?? notes;
+                    setNotes(value);
+                    void clipboardWriteText(value).catch(() => undefined);
+                  }}
+                  title={`Convert & copy ${detected.normalized}`}
+                >
+                  → {detected.normalized}
+                </button>
+              ) : null}
+            </div>
             <div className="notes-bar__controls">
               <button
                 type="button"
@@ -244,7 +458,12 @@ export function BottomBar({
         <select
           className="tacacs-bar__select"
           value={selectedBar}
-          onChange={(e) => setSelectedBar(e.target.value)}
+          onChange={(e) => {
+            setSelectedBar(e.target.value);
+            if (listRef.current) {
+              listRef.current.scrollLeft = 0;
+            }
+          }}
           aria-label="Select button bar"
         >
           {bars.map((bar) => (
@@ -254,7 +473,25 @@ export function BottomBar({
           ))}
         </select>
 
-        <div className="tacacs-bar__list">
+        {hasOverflow ? (
+          <button
+            type="button"
+            className="icon-button icon-button--sm tacacs-bar__scroll-btn"
+            disabled={!canScrollLeft}
+            onClick={() => scrollButtons(-1)}
+            aria-label="Scroll TACACS buttons left"
+            title="Scroll left"
+          >
+            <ChevronLeftIcon size={14} />
+          </button>
+        ) : null}
+
+        <div
+          ref={listRef}
+          className="tacacs-bar__list"
+          onScroll={updateScrollState}
+          onWheel={handleListWheel}
+        >
           {visibleButtons.length === 0 ? (
             <span className="tacacs-bar__empty">
               No TACACS buttons yet — click + or right-click to add/import
@@ -265,17 +502,9 @@ export function BottomBar({
                 key={btn.id}
                 type="button"
                 className="tacacs-bar__button"
-                title={
-                  btn.disableTooltip
-                    ? undefined
-                    : btn.description ||
-                      `${btn.name} (${btn.syncEnabled ? 'Synced' : 'Local only'})${
-                        activeConnectionId
-                          ? ' — Click to send, right-click to edit'
-                          : ' — Connect a session first'
-                      }`
-                }
                 onClick={() => onExecuteButton(btn)}
+                onMouseEnter={(event) => handleButtonHoverEnter(event, btn)}
+                onMouseLeave={handleButtonHoverLeave}
                 onContextMenu={(event) => openButtonContextMenu(event, btn)}
               >
                 <span
@@ -292,6 +521,19 @@ export function BottomBar({
           )}
         </div>
 
+        {hasOverflow ? (
+          <button
+            type="button"
+            className="icon-button icon-button--sm tacacs-bar__scroll-btn"
+            disabled={!canScrollRight}
+            onClick={() => scrollButtons(1)}
+            aria-label="Scroll TACACS buttons right"
+            title="Scroll right"
+          >
+            <ChevronRightIcon size={14} />
+          </button>
+        ) : null}
+
         <div className="tacacs-bar__actions">
           {feedback ? (
             <span
@@ -300,6 +542,70 @@ export function BottomBar({
             >
               {feedback.text}
             </span>
+          ) : null}
+          {visibleButtons.length > 0 ? (
+            <div ref={moreRef} className="tacacs-bar__more-wrap">
+              <button
+                type="button"
+                className="icon-button icon-button--sm"
+                onClick={() => {
+                  setMoreOpen((open) => !open);
+                  setMoreFilter('');
+                }}
+                aria-expanded={moreOpen}
+                aria-label="Show all TACACS buttons"
+                title={`All buttons (${visibleButtons.length})`}
+              >
+                <ChevronDownIcon size={15} />
+              </button>
+              {moreOpen ? (
+                <div className="tacacs-bar__overflow-panel" role="menu">
+                  <div className="tacacs-bar__overflow-search">
+                    <SearchIcon size={13} />
+                    <input
+                      type="text"
+                      value={moreFilter}
+                      onChange={(e) => setMoreFilter(e.target.value)}
+                      placeholder={`Filter ${visibleButtons.length} buttons…`}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="tacacs-bar__overflow-list">
+                    {filteredMoreButtons.length === 0 ? (
+                      <div className="tacacs-bar__overflow-empty">No matching buttons</div>
+                    ) : (
+                      filteredMoreButtons.map((btn) => (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          className="tacacs-bar__overflow-item"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            onExecuteButton(btn);
+                          }}
+                          onContextMenu={(event) => {
+                            setMoreOpen(false);
+                            openButtonContextMenu(event, btn);
+                          }}
+                        >
+                          <span
+                            className="tacacs-bar__dot"
+                            style={{
+                              backgroundColor: BUTTON_COLOR_MAP[btn.iconColor] ?? '#22c55e',
+                              border: btn.iconColor === 'black' ? '1px solid #6b7280' : undefined,
+                            }}
+                          />
+                          <span className="tacacs-bar__overflow-name">{btn.name}</span>
+                          <span className="tacacs-bar__overflow-badge">
+                            {btn.syncEnabled ? 'Sync' : 'Local'}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ) : null}
           {!notesOpen ? (
             <button
@@ -323,33 +629,98 @@ export function BottomBar({
         </div>
       </div>
 
+      {hoverPreview ? (
+        <div
+          className="tacacs-bar__tooltip"
+          style={{ left: hoverPreview.x, top: hoverPreview.y }}
+          role="tooltip"
+        >
+          <div className="tacacs-bar__tooltip-head">
+            <span
+              className="tacacs-bar__dot"
+              style={{
+                backgroundColor: BUTTON_COLOR_MAP[hoverPreview.button.iconColor] ?? '#22c55e',
+                border:
+                  hoverPreview.button.iconColor === 'black' ? '1px solid #6b7280' : undefined,
+              }}
+            />
+            <strong>{hoverPreview.button.name}</strong>
+            <span className="tacacs-bar__overflow-badge">
+              {hoverPreview.button.syncEnabled ? 'Sync' : 'Local'}
+            </span>
+          </div>
+          {hoverPreview.button.description ? (
+            <div className="tacacs-bar__tooltip-desc">{hoverPreview.button.description}</div>
+          ) : null}
+          <div className="tacacs-bar__tooltip-string">
+            {hoverPreview.sendString === undefined
+              ? 'Loading send string…'
+              : hoverPreview.sendString
+                ? formatSendStringForPreview(hoverPreview.sendString)
+                : '(empty send string)'}
+          </div>
+          <div className="tacacs-bar__tooltip-hint">
+            {activeConnectionId ? 'Click to send · Right-click to edit' : 'Connect a session first'}
+          </div>
+        </div>
+      ) : null}
+
       {contextMenu ? (
         <ContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
           onClose={() => setContextMenu(null)}
-          items={[
-            ...(contextMenu.button
+          items={
+            contextMenu.button
               ? [
                   {
-                    label: `Edit “${contextMenu.button.name}”…`,
-                    icon: <EditIcon size={16} />,
-                    onClick: () => onEditButton(contextMenu.button as TacacsCredential),
+                    label: 'Edit button',
+                    icon: <EditIcon size={15} />,
+                    onClick: () => {
+                      const button = contextMenu.button;
+                      setContextMenu(null);
+                      if (button) {
+                        onEditButton(button);
+                      }
+                    },
+                  },
+                  {
+                    label: 'Add TACACS button',
+                    icon: <PlusIcon size={15} />,
+                    dividerBefore: true,
+                    onClick: () => {
+                      setContextMenu(null);
+                      onAddButton();
+                    },
+                  },
+                  {
+                    label: 'Import Buttons (.txt)...',
+                    icon: <UploadIcon size={15} />,
+                    onClick: () => {
+                      setContextMenu(null);
+                      onImportButtons();
+                    },
                   },
                 ]
-              : []),
-            {
-              label: 'Add TACACS',
-              icon: <PlusIcon size={16} />,
-              onClick: onAddButton,
-              dividerBefore: Boolean(contextMenu.button),
-            },
-            {
-              label: 'Import TACACS',
-              icon: <UploadIcon size={16} />,
-              onClick: onImportButtons,
-            },
-          ]}
+              : [
+                  {
+                    label: 'Add TACACS button',
+                    icon: <PlusIcon size={15} />,
+                    onClick: () => {
+                      setContextMenu(null);
+                      onAddButton();
+                    },
+                  },
+                  {
+                    label: 'Import Buttons (.txt)...',
+                    icon: <UploadIcon size={15} />,
+                    onClick: () => {
+                      setContextMenu(null);
+                      onImportButtons();
+                    },
+                  },
+                ]
+          }
         />
       ) : null}
     </div>

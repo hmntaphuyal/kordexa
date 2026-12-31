@@ -90,16 +90,24 @@ The Sync UI supports both the original manual invitation fields and a compact on
 - **Manual fallback**: if the invited device cannot reach the Owner's receiver, it shows the signed
   join request code. The Owner pastes it into **Members → Add Join Request Code**, which applies the
   same validation and creates the same pending member row. No central server is required.
+- **Approval and sharing**: only the Owner (or a member explicitly delegated Manage Members) sees
+  or can execute approve/reject/revoke and join-request import. Joined devices store invitation
+  endpoints as peers; **Sync Now (Download Latest)** authenticates with the device token,
+  confirms remote approval, and applies the latest signed published version. The **Shared Data**
+  tab lets members with Edit Shared permission mark sessions, folders and sync-enabled TACACS
+  entries as shared with the group before publishing.
 
 ## Security Model & Known Limitations
 
 - Current build uses offline-cached maintained RustCrypto crates: `getrandom`, `sha2`, `hkdf`,
   `hmac`. Group secrets are stored exclusively in the OS keyring.
-- Join-request delivery uses **plaintext TCP** (JSON-line framing, same 10-second timeout and
-  bounded frames as the core transport) over the local network. The signed request protects
-  integrity/authenticity and does not expose the group secret, but an on-path observer can see
-  member/device names and metadata. Use the manual join request code instead when the network is
-  untrusted. Automatic package download/discovery is still not wired into the UI.
+- Join-request delivery and manual peer pull use **plaintext TCP** (JSON-line framing, same
+  10-second timeout and bounded frames as the core transport) over the local network. Signed
+  requests and packages protect integrity/authenticity without exposing the group secret, but an
+  on-path observer can see member/device names and metadata. Use the manual join request code or
+  offline package transfer instead when the network is untrusted. The UI exposes manual
+  **Sync Now (Download Latest)** pulls from saved peers; automatic peer discovery is still not
+  wired into the UI.
 - **Planned upgrades (when online crates are added):**
   - Replace symmetric HMAC-SHA256 package signing with asymmetric per-device **Ed25519**
     signatures so Temporary Hosts cannot hold a shared signing key.

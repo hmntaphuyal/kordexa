@@ -7,7 +7,7 @@ use crate::validation::ValidatedSessionInput;
 
 const SESSION_COLUMNS: &str = "id, name, host, port, protocol, username, credential_reference, \
     terminal_type, timeout_seconds, folder_id, created_at, updated_at, emulation, encoding, \
-    description, import_source, import_metadata";
+    description, import_source, import_metadata, scope, sync_group_id";
 
 pub enum CredentialReferenceUpdate<'a> {
     Keep,
@@ -38,6 +38,8 @@ fn row_to_session(row: &Row<'_>) -> rusqlite::Result<Session> {
         encoding: row.get(13)?,
         description: row.get(14)?,
         import_metadata: row.get(16)?,
+        scope: row.get(17)?,
+        sync_group_id: row.get(18)?,
     })
 }
 

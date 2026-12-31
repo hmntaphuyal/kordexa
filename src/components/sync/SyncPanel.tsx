@@ -3,6 +3,9 @@ import type { FormEvent } from 'react';
 
 import {
   getErrorMessage,
+  listFolders,
+  listSessions,
+  listTacacs,
   syncAddPeer,
   syncApplyImport,
   syncCreateGroup,
@@ -20,13 +23,16 @@ import {
   syncListVersions,
   syncPreviewImport,
   syncPublishVersion,
+  syncPullLatest,
   syncReceiverInfo,
   syncRestoreVersion,
   syncRotateKey,
   syncSetHosting,
   syncSetPaused,
+  syncSetSharedScope,
   syncUpdateMember,
 } from '../../services/backend';
+import type { SavedSession, SessionFolder } from '../../types/session';
 import type {
   GroupInvitation,
   ImportDiffPreview,
@@ -36,6 +42,7 @@ import type {
   SyncPeerRecord,
   SyncReceiverInfo,
   SyncVersionSummary,
+  TacacsCredential,
 } from '../../types/sync';
 import { CopyIcon, InfoIcon, KeyIcon, RefreshIcon, TrashIcon, WarningIcon } from '../common/icons';
 import { Modal } from '../common/Modal';
@@ -45,7 +52,7 @@ interface SyncPanelProps {
   onClose: () => void;
 }
 
-type SyncTab = 'overview' | 'members' | 'versions' | 'transfer' | 'peers' | 'audit';
+type SyncTab = 'overview' | 'members' | 'versions' | 'transfer' | 'share' | 'peers' | 'audit';
 
 interface CopyValueButtonProps {
   label: string;
@@ -78,6 +85,10 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [versions, setVersions] = useState<SyncVersionSummary[]>([]);
   const [audit, setAudit] = useState<SyncAuditEvent[]>([]);
   const [peers, setPeers] = useState<SyncPeerRecord[]>([]);
+  const [shareSessions, setShareSessions] = useState<SavedSession[]>([]);
+  const [shareFolders, setShareFolders] = useState<SessionFolder[]>([]);
+  const [shareTacacs, setShareTacacs] = useState<TacacsCredential[]>([]);
+  const [pulling, setPulling] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -101,6 +112,7 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [joinSecret, setJoinSecret] = useState('');
   const [joinName, setJoinName] = useState('');
   const [joinDevice, setJoinDevice] = useState('');
+  const [joinOwnerAddress, setJoinOwnerAddress] = useState('');
 
   // One-code join form
   const [joinCode, setJoinCode] = useState('');
@@ -119,6 +131,22 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
   const [peerPort, setPeerPort] = useState('47120');
 
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
+  const localMember = activeGroup
+    ? members.find((m) => m.id === activeGroup.localMemberId) ?? null
+    : null;
+  const canManageMembers = Boolean(
+    activeGroup &&
+      (activeGroup.localRole === 'owner' ||
+        localMember?.permissions.includes('manage_members')),
+  );
+  const canEditShared = Boolean(
+    activeGroup &&
+      (activeGroup.localRole === 'owner' ||
+        activeGroup.localRole === 'admin' ||
+        activeGroup.localRole === 'editor' ||
+        localMember?.permissions.includes('edit_shared')),
+  );
+  const localMemberPending = localMember?.status === 'pending';
 
   const copyValue = useCallback(async (label: string, value: string) => {
     try {
@@ -194,6 +222,21 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
     }
   }, []);
 
+  const loadShareableData = useCallback(async () => {
+    try {
+      const [sessions, folders, tacacs] = await Promise.all([
+        listSessions(),
+        listFolders(),
+        listTacacs(),
+      ]);
+      setShareSessions(sessions);
+      setShareFolders(folders);
+      setShareTacacs(tacacs);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }, []);
+
   useEffect(() => {
     void loadGroups();
     void loadReceiverInfo();
@@ -204,6 +247,12 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
       void loadGroupDetails(activeGroupId);
     }
   }, [activeGroupId, loadGroupDetails]);
+
+  useEffect(() => {
+    if (activeGroupId && tab === 'share') {
+      void loadShareableData();
+    }
+  }, [activeGroupId, tab, loadShareableData]);
 
   // Poll while viewing members/overview so pending invitations delivered by
   // another device appear without the Owner needing to relaunch the app.
@@ -229,6 +278,9 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
           : list[0]?.id ?? null;
       if (targetId) {
         await loadGroupDetails(targetId);
+        if (tab === 'share') {
+          await loadShareableData();
+        }
       }
       await loadReceiverInfo();
       setNotice('Refreshed groups, members, pending requests, versions, peers, and receiver status.');
@@ -286,12 +338,14 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
         groupSecret: joinSecret.trim(),
         displayName: joinName.trim(),
         deviceName: joinDevice.trim(),
+        ownerAddress: joinOwnerAddress.trim() || undefined,
       });
       setJoinGroupId('');
       setJoinGroupName('');
       setJoinSecret('');
       setJoinName('');
       setJoinDevice('');
+      setJoinOwnerAddress('');
       setActiveGroupId(result.group.id);
       setJoinRequestCode(result.joinRequestCode);
       setJoinDeliveryMessage(result.deliveryMessage);
@@ -410,6 +464,50 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
       await loadGroups();
       await loadGroupDetails(activeGroup.id);
       await onReloadSessions();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handlePullLatest = async () => {
+    if (!activeGroup) return;
+    setError(null);
+    setNotice(null);
+    setPulling(true);
+    try {
+      const result = await syncPullLatest(activeGroup.id);
+      setNotice(result.message);
+      await loadGroups();
+      await loadGroupDetails(activeGroup.id);
+      if (tab === 'share') {
+        await loadShareableData();
+      }
+      if (result.synced) {
+        await onReloadSessions();
+      }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setPulling(false);
+    }
+  };
+
+  const handleToggleShared = async (
+    recordType: 'session' | 'folder' | 'tacacs_credential',
+    recordId: string,
+    shared: boolean,
+  ) => {
+    if (!activeGroup) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await syncSetSharedScope(activeGroup.id, recordType, recordId, shared);
+      await loadShareableData();
+      setNotice(
+        shared
+          ? 'Record marked as shared. Publish a new version to distribute it to other devices.'
+          : 'Record converted back to personal and excluded from future published versions.',
+      );
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -701,6 +799,12 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                 onChange={(e) => setJoinSecret(e.target.value)}
                 required
               />
+              <input
+                className="text-input"
+                placeholder="Owner PC address (host:port, optional — used for delivery and Sync Now)"
+                value={joinOwnerAddress}
+                onChange={(e) => setJoinOwnerAddress(e.target.value)}
+              />
               <div className="form-row">
                 <input
                   className="text-input"
@@ -735,14 +839,14 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
               </p>
             ) : null}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: 8 }}>
-              {(['overview', 'members', 'versions', 'transfer', 'peers', 'audit'] as SyncTab[]).map((t) => (
+              {(['overview', 'members', 'versions', 'transfer', 'share', 'peers', 'audit'] as SyncTab[]).map((t) => (
                 <button
                   key={t}
                   type="button"
                   className={`button button--sm ${tab === t ? 'button--primary' : 'button--ghost'}`}
                   onClick={() => setTab(t)}
                 >
-                  {t === 'transfer' ? 'Import / Export' : t.charAt(0).toUpperCase() + t.slice(1)}
+                  {t === 'transfer' ? 'Import / Export' : t === 'share' ? 'Shared Data' : t.charAt(0).toUpperCase() + t.slice(1)}
                 </button>
               ))}
             </div>
@@ -783,6 +887,15 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                 <div><strong>Temporary Hosting:</strong> {activeGroup.hostingEnabled ? 'Enabled' : 'Disabled'}</div>
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="button button--primary button--sm"
+                    onClick={() => void handlePullLatest()}
+                    disabled={pulling}
+                    title="Download and apply the latest verified published version from configured peers"
+                  >
+                    <RefreshIcon size={15} /> {pulling ? 'Syncing…' : 'Sync Now (Download Latest)'}
+                  </button>
                   <button
                     type="button"
                     className="button button--ghost button--sm"
@@ -870,36 +983,56 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                     <RefreshIcon size={14} /> {refreshing ? 'Refreshing…' : 'Refresh pending'}
                   </button>
                 </div>
-                <form
-                  className="form-grid"
-                  style={{
-                    padding: 8,
-                    border: '1px solid var(--color-border-subtle)',
-                    borderRadius: 4,
-                  }}
-                  onSubmit={(e) => void handleImportJoinRequestCode(e)}
-                >
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <input
-                      className="text-input form-field--grow"
-                      placeholder="Paste Join Request Code from invited device (KDX-JOIN-1.…)"
-                      value={importJoinCode}
-                      onChange={(e) => setImportJoinCode(e.target.value)}
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className="button button--primary button--sm"
-                      disabled={!importJoinCode.trim()}
-                    >
-                      Add Join Request Code
-                    </button>
-                  </div>
-                  <div style={{ fontSize: 11, opacity: 0.78 }}>
-                    Use this if automatic LAN delivery was blocked or the invited device showed a Join
-                    Request Code. The pending device will appear below for approval.
-                  </div>
-                </form>
+                {canManageMembers ? (
+                  <form
+                    className="form-grid"
+                    style={{
+                      padding: 8,
+                      border: '1px solid var(--color-border-subtle)',
+                      borderRadius: 4,
+                    }}
+                    onSubmit={(e) => void handleImportJoinRequestCode(e)}
+                  >
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <input
+                        className="text-input form-field--grow"
+                        placeholder="Paste Join Request Code from invited device (KDX-JOIN-1.…)"
+                        value={importJoinCode}
+                        onChange={(e) => setImportJoinCode(e.target.value)}
+                        required
+                      />
+                      <button
+                        type="submit"
+                        className="button button--primary button--sm"
+                        disabled={!importJoinCode.trim()}
+                      >
+                        Add Join Request Code
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 11, opacity: 0.78 }}>
+                      Use this if automatic LAN delivery was blocked or the invited device showed a Join
+                      Request Code. The pending device will appear below for approval.
+                    </div>
+                  </form>
+                ) : (
+                  <p className="form-note">
+                    <InfoIcon size={15} />
+                    <span>
+                      Only the group Owner (or a member explicitly delegated Manage Members
+                      permission) can approve, reject or revoke devices.
+                    </span>
+                  </p>
+                )}
+                {localMemberPending ? (
+                  <p className="form-note">
+                    <InfoIcon size={15} />
+                    <span>
+                      This device is pending Owner approval. After the Owner approves it, click
+                      Overview → Sync Now to confirm approval and download the latest published
+                      shared data.
+                    </span>
+                  </p>
+                ) : null}
                 <div style={{ maxHeight: 300, overflowY: 'auto', display: 'grid', gap: 6 }}>
                   {members.length === 0 ? (
                     <div style={{ fontSize: 11.5, opacity: 0.78, padding: 8 }}>
@@ -913,17 +1046,17 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                         <strong>{m.displayName}</strong> ({m.deviceName}) — {m.role} · <em>{m.status}</em>
                       </div>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        {m.status === 'pending' ? (
+                        {canManageMembers && m.status === 'pending' ? (
                           <button type="button" className="button button--primary button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'active').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
                             Approve
                           </button>
                         ) : null}
-                        {m.status === 'pending' ? (
+                        {canManageMembers && m.status === 'pending' ? (
                           <button type="button" className="button button--ghost button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'revoked').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
                             Reject
                           </button>
                         ) : null}
-                        {m.role !== 'owner' && m.status === 'active' ? (
+                        {canManageMembers && m.role !== 'owner' && m.status === 'active' ? (
                           <button type="button" className="button button--ghost button--sm" onClick={() => void syncUpdateMember(activeGroup.id, m.id, 'revoked').then(() => loadGroupDetails(activeGroup.id)).catch((e) => setError(getErrorMessage(e)))}>
                             Revoke
                           </button>
@@ -970,8 +1103,16 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
 
             {tab === 'transfer' ? (
               <div className="form-grid">
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="button button--primary button--sm" onClick={() => void handleExport(false)}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="button button--primary button--sm"
+                    onClick={() => void handlePullLatest()}
+                    disabled={pulling}
+                  >
+                    <RefreshIcon size={14} /> {pulling ? 'Syncing…' : 'Sync Now (Download Latest)'}
+                  </button>
+                  <button type="button" className="button button--ghost button--sm" onClick={() => void handleExport(false)}>
                     Export Full Package
                   </button>
                   <button type="button" className="button button--ghost button--sm" onClick={() => void handleExport(true)}>
@@ -1001,6 +1142,131 @@ export function SyncPanel({ onReloadSessions, onClose }: SyncPanelProps) {
                     <strong>Preview V{diffPreview.versionNumber}:</strong> +{diffPreview.addedSessions.length} sessions, +{diffPreview.addedFolders.length} folders, +{diffPreview.addedTacacs.length} TACACS, {diffPreview.deletedRecordIds.length} tombstones, {diffPreview.conflicts.length} conflicts
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+
+            {tab === 'share' ? (
+              <div className="form-grid" style={{ fontSize: 12 }}>
+                <p className="form-note">
+                  <InfoIcon size={15} />
+                  <span>
+                    Mark local sessions, folders and TACACS entries as shared with this group, then
+                    publish a version on the device that owns them. Other devices click Overview →
+                    Sync Now (Download Latest) to apply the published version. Personal records are
+                    never modified or deleted by sync.
+                  </span>
+                </p>
+                {!canEditShared ? (
+                  <p className="form-note">
+                    <WarningIcon size={15} />
+                    <span>
+                      Your role ({activeGroup.localRole}) cannot change shared configuration. Ask
+                      the Owner for Editor/Admin access if you need to share records.
+                    </span>
+                  </p>
+                ) : null}
+                <h3 style={{ margin: 0, fontSize: 13 }}>Sessions ({shareSessions.length})</h3>
+                <div style={{ maxHeight: 180, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                  {shareSessions.length === 0 ? (
+                    <div style={{ opacity: 0.75 }}>No saved sessions on this device.</div>
+                  ) : null}
+                  {shareSessions.map((session) => {
+                    const sharedWithGroup =
+                      session.scope === 'shared' &&
+                      (session.syncGroupId === activeGroup.id || session.syncGroupId === null);
+                    const sharedElsewhere =
+                      session.scope === 'shared' && !sharedWithGroup;
+                    return (
+                      <label
+                        key={session.id}
+                        style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', border: '1px solid var(--color-border-subtle)', borderRadius: 4 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={sharedWithGroup}
+                          disabled={!canEditShared || sharedElsewhere}
+                          onChange={(e) =>
+                            void handleToggleShared('session', session.id, e.target.checked)
+                          }
+                        />
+                        <span>
+                          <strong>{session.name}</strong> — {session.host}:{session.port}
+                          {sharedElsewhere ? ' (shared with another group)' : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <h3 style={{ margin: 0, fontSize: 13 }}>Folders ({shareFolders.length})</h3>
+                <div style={{ maxHeight: 150, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                  {shareFolders.length === 0 ? (
+                    <div style={{ opacity: 0.75 }}>No saved folders on this device.</div>
+                  ) : null}
+                  {shareFolders.map((folder) => {
+                    const sharedWithGroup =
+                      folder.scope === 'shared' &&
+                      (folder.syncGroupId === activeGroup.id || folder.syncGroupId === null);
+                    const sharedElsewhere =
+                      folder.scope === 'shared' && !sharedWithGroup;
+                    return (
+                      <label
+                        key={folder.id}
+                        style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', border: '1px solid var(--color-border-subtle)', borderRadius: 4 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={sharedWithGroup}
+                          disabled={!canEditShared || sharedElsewhere}
+                          onChange={(e) =>
+                            void handleToggleShared('folder', folder.id, e.target.checked)
+                          }
+                        />
+                        <span>
+                          <strong>{folder.name}</strong>
+                          {sharedElsewhere ? ' (shared with another group)' : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <h3 style={{ margin: 0, fontSize: 13 }}>
+                  TACACS Credentials ({shareTacacs.length})
+                </h3>
+                <div style={{ maxHeight: 150, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                  {shareTacacs.length === 0 ? (
+                    <div style={{ opacity: 0.75 }}>No TACACS entries on this device.</div>
+                  ) : null}
+                  {shareTacacs.map((entry) => {
+                    const sharedWithGroup =
+                      entry.scope === 'shared' &&
+                      (entry.syncGroupId === activeGroup.id || entry.syncGroupId === null);
+                    const sharedElsewhere =
+                      entry.scope === 'shared' && !sharedWithGroup;
+                    return (
+                      <label
+                        key={entry.id}
+                        style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', border: '1px solid var(--color-border-subtle)', borderRadius: 4 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={sharedWithGroup}
+                          disabled={!canEditShared || sharedElsewhere || !entry.syncEnabled}
+                          onChange={(e) =>
+                            void handleToggleShared('tacacs_credential', entry.id, e.target.checked)
+                          }
+                        />
+                        <span>
+                          <strong>{entry.name}</strong> — {entry.username}
+                          {!entry.syncEnabled
+                            ? ' (Sync disabled for this entry)'
+                            : sharedElsewhere
+                              ? ' (shared with another group)'
+                              : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             ) : null}
 

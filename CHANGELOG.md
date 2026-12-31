@@ -5,6 +5,23 @@ All notable changes to Kordexa are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Member approval is Owner-only in the UI and backend:** the Members tab now hides
+  Approve/Reject/Revoke and Add Join Request Code controls for non-managers, and
+  `accept_join_request_code` enforces Manage Members permission in Rust in addition to
+  `approve_or_revoke_member`.
+- **Joined devices can receive shared data after approval:** join flows persist invitation Owner
+  endpoints as peers; a new **Sync Now (Download Latest)** action authenticates with the device
+  token, confirms remote Owner approval (activating a locally pending member), downloads the
+  latest verified published version from reachable peers, and applies it. A new **Shared Data**
+  tab lets members with Edit Shared permission mark sessions, folders and sync-enabled TACACS
+  entries as shared or personal before publishing.
+- Session and folder list payloads now include share scope/group metadata; per-group TACACS sync
+  filtering no longer leaks shared entries from another group.
+
 ## [0.4.1] - 2026-12-25
 
 ### Fixed

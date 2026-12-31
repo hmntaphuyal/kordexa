@@ -27,6 +27,8 @@ pub struct Session {
     pub description: Option<String>,
     #[serde(skip_serializing)]
     pub import_metadata: Option<String>,
+    pub scope: String,
+    pub sync_group_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -53,6 +55,8 @@ pub struct Folder {
     pub id: String,
     pub name: String,
     pub parent_id: Option<String>,
+    pub scope: String,
+    pub sync_group_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

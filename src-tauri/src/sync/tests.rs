@@ -10,12 +10,13 @@ use crate::sync::transport::{
     download_from_best_peer, start_peer_server, PeerRequest, PeerRequestHandler, PeerResponse,
 };
 use crate::sync::{
-    accept_join_request_code, add_member_request, apply_verified_package, approve_or_revoke_member,
-    build_join_request_code, create_group, delete_group, deliver_join_request,
-    encode_invitation_code, export_package_json, group_invitation, handle_peer_request,
-    join_group_request, list_audit_events, list_groups, list_members, list_versions,
-    parse_invitation_code, preview_package_import, publish_version, record_tombstone,
-    restore_version_as_new, rotate_group_key, transfer_ownership, CreateGroupInput, JoinGroupInput,
+    accept_join_request_code, add_member_request, add_peer, apply_verified_package,
+    approve_or_revoke_member, build_join_request_code, create_group, delete_group,
+    deliver_join_request, encode_invitation_code, export_package_json, group_invitation,
+    handle_peer_request, join_group_request, list_audit_events, list_groups, list_members,
+    list_versions, parse_invitation_code, preview_package_import, publish_version,
+    pull_latest_from_peers, record_tombstone, restore_version_as_new, rotate_group_key,
+    set_shared_scope, transfer_ownership, CreateGroupInput, JoinGroupInput,
 };
 use crate::tacacs::{
     create_tacacs_credential, list_syncable_tacacs_credentials, resolve_tacacs_for_login,
@@ -836,6 +837,246 @@ fn join_request_delivery_over_tcp_and_manual_fallback() {
         let (fallback_delivered, fallback_message) = deliver_join_request(&[], &join_code).await;
         assert!(!fallback_delivered);
         assert!(fallback_message.contains("Join Request Code"));
+
+        server.stop();
+    });
+}
+
+#[test]
+fn non_owner_cannot_manage_members_import_join_requests_or_share_records() {
+    let owner_db = Database::open_in_memory().expect("owner db");
+    let owner_creds = MemoryCredentialStore::default();
+    let created = owner_db
+        .with_conn(|conn| {
+            create_group(
+                conn,
+                &owner_creds,
+                &CreateGroupInput {
+                    name: "Role-Gated".to_string(),
+                    owner_name: "Owner".to_string(),
+                    device_name: "Owner-PC".to_string(),
+                },
+            )
+        })
+        .expect("create group");
+    let gid = created.group.id.clone();
+
+    let member_db = Database::open_in_memory().expect("member db");
+    let member_creds = MemoryCredentialStore::default();
+    member_db
+        .with_conn(|conn| {
+            join_group_request(
+                conn,
+                &member_creds,
+                &JoinGroupInput {
+                    group_id: gid.clone(),
+                    group_name: "Role-Gated".to_string(),
+                    group_secret: created.invitation.group_secret.clone(),
+                    display_name: "Viewer".to_string(),
+                    device_name: "Viewer-PC".to_string(),
+                    role: Some("viewer".to_string()),
+                    key_version: None,
+                    owner_address: None,
+                },
+            )?;
+            let members = list_members(conn, &gid)?;
+            conn.execute(
+                "UPDATE sync_members SET status = 'active' WHERE id = ?1",
+                params![members[0].id],
+            )?;
+            insert_session(
+                conn,
+                "viewer-session",
+                "Viewer Router",
+                "10.3.0.1",
+                "personal",
+                None,
+            );
+            Ok(())
+        })
+        .expect("join member");
+
+    let approve_attempt = member_db
+        .with_conn(|conn| approve_or_revoke_member(conn, &gid, "some-member", "active", None));
+    assert!(approve_attempt
+        .expect_err("viewer cannot approve members")
+        .to_string()
+        .contains("Permission denied"));
+
+    let share_attempt =
+        member_db.with_conn(|conn| set_shared_scope(conn, &gid, "session", "viewer-session", true));
+    assert!(share_attempt
+        .expect_err("viewer cannot share records")
+        .to_string()
+        .contains("Permission denied"));
+
+    // Build a valid signed join request for the same group from a third device.
+    let third_db = Database::open_in_memory().expect("third db");
+    let third_creds = MemoryCredentialStore::default();
+    let join_code = third_db
+        .with_conn(|conn| {
+            join_group_request(
+                conn,
+                &third_creds,
+                &JoinGroupInput {
+                    group_id: gid.clone(),
+                    group_name: "Role-Gated".to_string(),
+                    group_secret: created.invitation.group_secret.clone(),
+                    display_name: "Third".to_string(),
+                    device_name: "Third-PC".to_string(),
+                    role: Some("viewer".to_string()),
+                    key_version: None,
+                    owner_address: None,
+                },
+            )?;
+            build_join_request_code(conn, &third_creds, &gid)
+        })
+        .expect("build third join code");
+
+    let import_attempt =
+        member_db.with_conn(|conn| accept_join_request_code(conn, &member_creds, &join_code));
+    assert!(import_attempt
+        .expect_err("viewer cannot import join requests")
+        .to_string()
+        .contains("Permission denied"));
+
+    // The Owner can still accept and approve the third device.
+    let accepted = owner_db
+        .with_conn(|conn| accept_join_request_code(conn, &owner_creds, &join_code))
+        .expect("owner accepts join request");
+    assert_eq!(accepted.status, "pending");
+    let approved = owner_db
+        .with_conn(|conn| approve_or_revoke_member(conn, &gid, &accepted.id, "active", None))
+        .expect("owner approves member");
+    assert_eq!(approved.status, "active");
+}
+
+#[test]
+fn approved_member_pulls_latest_shared_data_and_becomes_active() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    runtime.block_on(async {
+        let owner_db = Arc::new(Database::open_in_memory().expect("owner db"));
+        let owner_creds = Arc::new(MemoryCredentialStore::default());
+        let created = owner_db
+            .with_conn(|conn| {
+                create_group(
+                    conn,
+                    owner_creds.as_ref(),
+                    &CreateGroupInput {
+                        name: "Pull-Group".to_string(),
+                        owner_name: "Owner".to_string(),
+                        device_name: "Owner-PC".to_string(),
+                    },
+                )
+            })
+            .expect("create group");
+        let gid = created.group.id.clone();
+        let secret = created.invitation.group_secret.clone();
+
+        owner_db
+            .with_conn(|conn| {
+                insert_session(
+                    conn,
+                    "shared-router",
+                    "Edge Router",
+                    "10.20.0.1",
+                    "personal",
+                    None,
+                );
+                set_shared_scope(conn, &gid, "session", "shared-router", true)?;
+                Ok(())
+            })
+            .expect("share session");
+
+        let member_db = Arc::new(Database::open_in_memory().expect("member db"));
+        let member_creds = Arc::new(MemoryCredentialStore::default());
+        let join_code = member_db
+            .with_conn(|conn| {
+                join_group_request(
+                    conn,
+                    member_creds.as_ref(),
+                    &JoinGroupInput {
+                        group_id: gid.clone(),
+                        group_name: "Pull-Group".to_string(),
+                        group_secret: secret.clone(),
+                        display_name: "Member".to_string(),
+                        device_name: "Member-PC".to_string(),
+                        role: Some("viewer".to_string()),
+                        key_version: None,
+                        owner_address: None,
+                    },
+                )?;
+                build_join_request_code(conn, member_creds.as_ref(), &gid)
+            })
+            .expect("member join request");
+
+        // Owner receives and approves the member.
+        let pending = owner_db
+            .with_conn(|conn| accept_join_request_code(conn, owner_creds.as_ref(), &join_code))
+            .expect("owner accepts member");
+        owner_db
+            .with_conn(|conn| approve_or_revoke_member(conn, &gid, &pending.id, "active", None))
+            .expect("owner approves member");
+
+        let server = start_peer_server(
+            "127.0.0.1",
+            0,
+            Arc::new(TestPeerHandler {
+                db: owner_db.clone(),
+                creds: owner_creds.clone(),
+            }),
+        )
+        .await
+        .expect("start owner receiver");
+        member_db
+            .with_conn(|conn| add_peer(conn, &gid, "127.0.0.1", server.local_port))
+            .expect("configure owner peer");
+
+        let member_creds_dyn: Arc<dyn CredentialStore> = member_creds.clone();
+        // First pull confirms approval even though no version has been published yet.
+        let first = pull_latest_from_peers(member_db.clone(), member_creds_dyn.clone(), &gid)
+            .await
+            .expect("check approval");
+        assert!(!first.synced);
+        let member_status: String = member_db
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT status FROM sync_members WHERE group_id = ?1",
+                    params![gid],
+                    |row| row.get(0),
+                )
+                .map_err(Into::into)
+            })
+            .expect("read member status");
+        assert_eq!(member_status, "active");
+
+        // Owner publishes the shared session and the member pulls it.
+        owner_db
+            .with_conn(|conn| publish_version(conn, owner_creds.as_ref(), &gid, "Shared V1"))
+            .expect("publish version");
+        let pulled = pull_latest_from_peers(member_db.clone(), member_creds_dyn, &gid)
+            .await
+            .expect("pull shared version");
+        assert!(pulled.synced);
+        assert_eq!(pulled.version_number, 1);
+        assert_eq!(pulled.group.current_version, 1);
+
+        member_db
+            .with_conn(|conn| {
+                let (name, scope, group_id): (String, String, Option<String>) = conn.query_row(
+                    "SELECT name, scope, sync_group_id FROM sessions WHERE id = 'shared-router'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )?;
+                assert_eq!(name, "Edge Router");
+                assert_eq!(scope, "shared");
+                assert_eq!(group_id.as_deref(), Some(gid.as_str()));
+                Ok(())
+            })
+            .expect("member applied shared session");
 
         server.stop();
     });

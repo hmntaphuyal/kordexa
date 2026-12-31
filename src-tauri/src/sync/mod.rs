@@ -36,7 +36,8 @@ use crate::sync::package::{
 };
 use crate::sync::permissions::{parse_permissions_json, require_permission, Permission, Role};
 use crate::sync::transport::{
-    start_peer_server, submit_join_request, PeerRequest, PeerRequestHandler, PeerResponse,
+    download_from_best_peer, start_peer_server, submit_join_request, PeerRequest,
+    PeerRequestHandler, PeerResponse, PeerTransport, TcpPeerTransport,
 };
 use crate::tacacs::list_syncable_tacacs_credentials;
 
@@ -196,6 +197,16 @@ pub struct JoinGroupResult {
     /// Signed one-code join request the invited device can send back to the
     /// Owner when automatic LAN delivery is unavailable.
     pub join_request_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncPullResult {
+    pub group: SyncGroup,
+    pub synced: bool,
+    pub version_number: u64,
+    pub source: Option<String>,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1275,6 +1286,16 @@ pub fn accept_join_request_code(
         ));
     }
 
+    let (actor, allow_pub) = get_local_member(connection, &claims.group_id)?;
+    let actor_role = Role::from_db(&actor.role)?;
+    require_permission(
+        actor_role,
+        &actor.status,
+        &actor.permissions,
+        allow_pub,
+        Permission::ManageMembers,
+    )?;
+
     let existing: Option<(String, String)> = connection
         .query_row(
             "SELECT id, status FROM sync_members WHERE group_id = ?1 AND device_id = ?2",
@@ -2333,6 +2354,305 @@ pub fn add_peer(
             },
         )
         .map_err(Into::into)
+}
+
+/// Persists validated Owner endpoints as peer records for a joined group so
+/// the member device can later pull published versions from them.
+pub fn add_peer_endpoints(
+    connection: &Connection,
+    group_id: &str,
+    endpoints: &[String],
+) -> Result<(), AppError> {
+    for endpoint in endpoints {
+        let (host, port) = parse_endpoint(endpoint)?;
+        add_peer(connection, group_id, &host, port)?;
+    }
+    Ok(())
+}
+
+fn update_peer_probe(
+    connection: &Connection,
+    group_id: &str,
+    address: &str,
+    port: u16,
+    latest_version: u64,
+    status: &str,
+) -> Result<(), AppError> {
+    connection.execute(
+        "UPDATE sync_peers
+         SET latest_version = ?1, status = ?2, last_seen = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE group_id = ?3 AND address = ?4 AND port = ?5",
+        params![
+            latest_version as i64,
+            status,
+            group_id,
+            address,
+            port as i64
+        ],
+    )?;
+    Ok(())
+}
+
+/// Marks a shared configuration record (session, folder or TACACS metadata)
+/// as shared with the given group, or converts it back to personal.
+pub fn set_shared_scope(
+    connection: &Connection,
+    group_id: &str,
+    record_type: &str,
+    record_id: &str,
+    shared: bool,
+) -> Result<(), AppError> {
+    let _group = get_group(connection, group_id)?;
+    let (actor, allow_pub) = get_local_member(connection, group_id)?;
+    let actor_role = Role::from_db(&actor.role)?;
+    require_permission(
+        actor_role,
+        &actor.status,
+        &actor.permissions,
+        allow_pub,
+        Permission::EditShared,
+    )?;
+
+    let table = match record_type {
+        "session" => "sessions",
+        "folder" => "folders",
+        "tacacs_credential" => "tacacs_credentials",
+        other => {
+            return Err(AppError::Validation(format!(
+                "Unsupported shared record type: {other}."
+            )))
+        }
+    };
+    let record_id = validate_non_empty("Record ID", record_id, 128)?;
+
+    let current: Option<(String, Option<String>)> = connection
+        .query_row(
+            &format!("SELECT scope, sync_group_id FROM {table} WHERE id = ?1"),
+            params![record_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((scope, sync_group_id)) = current else {
+        return Err(AppError::NotFound(
+            "The selected record no longer exists.".to_string(),
+        ));
+    };
+
+    if shared {
+        if scope == "shared"
+            && sync_group_id
+                .as_deref()
+                .is_some_and(|existing| existing != group_id)
+        {
+            return Err(AppError::Conflict(
+                "This record is already shared with a different Sync Group.".to_string(),
+            ));
+        }
+        if scope == "shared" && sync_group_id.as_deref() == Some(group_id) {
+            return Ok(());
+        }
+        connection.execute(
+            &format!(
+                "UPDATE {table}
+                 SET scope = 'shared', sync_group_id = ?1,
+                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                 WHERE id = ?2"
+            ),
+            params![group_id, record_id],
+        )?;
+    } else {
+        if scope == "shared"
+            && sync_group_id
+                .as_deref()
+                .is_some_and(|existing| existing != group_id)
+        {
+            return Err(AppError::Conflict(
+                "This record belongs to a different Sync Group.".to_string(),
+            ));
+        }
+        if scope == "personal" {
+            return Ok(());
+        }
+        connection.execute(
+            &format!(
+                "UPDATE {table}
+                 SET scope = 'personal', sync_group_id = NULL,
+                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                 WHERE id = ?1"
+            ),
+            params![record_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// Pulls the latest verified published version from configured peers and
+/// applies it locally. A successful authenticated status response also
+/// confirms the Owner approved a locally pending membership.
+pub async fn pull_latest_from_peers(
+    db: Arc<Database>,
+    credentials: Arc<dyn CredentialStore>,
+    group_id: &str,
+) -> Result<SyncPullResult, AppError> {
+    let (peers, member_id, device_id, member_status, group_key_version) =
+        db.with_conn(|connection| {
+            let group = get_group(connection, group_id)?;
+            let (member, _) = get_local_member(connection, group_id)?;
+            if matches!(member.status.as_str(), "revoked" | "removed") {
+                return Err(AppError::Validation(
+                    "Your membership is not active or has been revoked.".to_string(),
+                ));
+            }
+            let peers = list_peers(connection, group_id)?
+                .into_iter()
+                .map(|peer| (peer.address, peer.port))
+                .collect::<Vec<_>>();
+            Ok((
+                peers,
+                member.id,
+                member.device_id,
+                member.status,
+                group.key_version,
+            ))
+        })?;
+
+    if peers.is_empty() {
+        return Err(AppError::Validation(
+            "No peer addresses are configured for this group. Add the Owner PC address under the Peers tab or join again with the one-code invitation."
+                .to_string(),
+        ));
+    }
+
+    let secret = credentials
+        .get_secret(&group_secret_ref(group_id, group_key_version))?
+        .ok_or_else(|| {
+            AppError::Credential("Sync group secret is missing from the OS keyring.".to_string())
+        })?;
+
+    let auth_token = derive_device_token(&secret, group_id, &member_id, &device_id)?;
+    let transport = TcpPeerTransport;
+    let mut reachable = false;
+    let mut candidates: Vec<(String, u16, u64)> = Vec::new();
+    let mut last_error = String::new();
+
+    for (address, port) in &peers {
+        match transport
+            .fetch_status(address, *port, group_id, &device_id, &auth_token)
+            .await
+        {
+            Ok(PeerResponse::Status {
+                group_id: peer_group,
+                latest_version,
+                hosting_enabled,
+            }) if peer_group == group_id => {
+                reachable = true;
+                let _ = db.with_conn(|connection| {
+                    update_peer_probe(
+                        connection,
+                        group_id,
+                        address,
+                        *port,
+                        latest_version,
+                        "online",
+                    )
+                });
+                if hosting_enabled && latest_version > 0 {
+                    candidates.push((address.clone(), *port, latest_version));
+                }
+            }
+            Ok(PeerResponse::Error { message }) => {
+                last_error = format!("{address}:{port}: {message}");
+                let _ = db.with_conn(|connection| {
+                    update_peer_probe(connection, group_id, address, *port, 0, "error")
+                });
+            }
+            Ok(_) => {
+                last_error = format!("{address}:{port}: unexpected response from peer.");
+            }
+            Err(error) => {
+                last_error = format!("{address}:{port}: {error}");
+                let _ = db.with_conn(|connection| {
+                    update_peer_probe(connection, group_id, address, *port, 0, "offline")
+                });
+            }
+        }
+    }
+
+    if reachable && member_status == "pending" {
+        db.with_conn(|connection| {
+            connection.execute(
+                "UPDATE sync_members
+                 SET status = 'active',
+                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                 WHERE id = ?1 AND group_id = ?2 AND status = 'pending'",
+                params![member_id, group_id],
+            )?;
+            record_audit(
+                connection,
+                group_id,
+                &member_id,
+                &device_id,
+                "member.approved_remotely",
+                std::slice::from_ref(&member_id),
+                None,
+                "ok",
+                None,
+            )?;
+            Ok(())
+        })?;
+    }
+
+    if candidates.is_empty() {
+        if reachable {
+            let group = db.with_conn(|connection| get_group(connection, group_id))?;
+            return Ok(SyncPullResult {
+                group,
+                synced: false,
+                version_number: 0,
+                source: None,
+                message: "Peer approved this device, but no published version is available yet. Ask the Owner to click Publish / Sync Now after sharing data.".to_string(),
+            });
+        }
+        return Err(AppError::Network(format!(
+            "Could not reach any configured peer with a valid active membership. {last_error}"
+        )));
+    }
+
+    let endpoints: Vec<(String, u16)> = candidates
+        .iter()
+        .map(|(address, port, _)| (address.clone(), *port))
+        .collect();
+    let (package, source) =
+        download_from_best_peer(&endpoints, group_id, &device_id, &auth_token).await?;
+    let group = db.with_conn(|connection| {
+        apply_verified_package(connection, credentials.as_ref(), group_id, &package)
+    })?;
+    if let Some((address, port, _)) = candidates
+        .iter()
+        .find(|(address, port, _)| format!("{address}:{port}") == source)
+    {
+        let _ = db.with_conn(|connection| {
+            update_peer_probe(
+                connection,
+                group_id,
+                address,
+                *port,
+                package.payload.version_number,
+                "online",
+            )
+        });
+    }
+    let message = format!(
+        "Downloaded and applied verified version V{} from {source}.",
+        package.payload.version_number
+    );
+    Ok(SyncPullResult {
+        group,
+        synced: true,
+        version_number: package.payload.version_number,
+        source: Some(source),
+        message,
+    })
 }
 
 /// Authorizes an incoming peer request against membership & revocation status,

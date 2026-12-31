@@ -102,17 +102,23 @@ for exact status.
   details and Owner receiver addresses, or keep using the manual fields. The Owner PC runs a
   background receiver on TCP ports 47120–47139 that accepts signed join requests and adds pending
   devices to the Members tab; a Refresh button and periodic member reload surface them. A
-  signed backup join request code can be pasted under Members when LAN delivery is blocked. The
-  receiver uses plaintext TCP (HMAC-signed requests), so use the manual code fallback on untrusted
-  networks.
+  signed backup join request code can be pasted under Members when LAN delivery is blocked. Only
+  the Owner (or a member with delegated Manage Members permission) sees approval controls and can
+  import join requests. The receiver uses plaintext TCP (HMAC-signed requests), so use the manual
+  code fallback on untrusted networks.
+- **Shared data selection and peer pull**: the **Shared Data** tab marks local sessions, folders
+  and sync-enabled TACACS entries as shared with the group before publishing. Joined devices save
+  the Owner endpoints from the invitation code as peers, confirm Owner approval, and download and
+  apply verified published versions with **Sync Now (Download Latest)** from Overview or
+  Import / Export. Personal records remain isolated and are never modified or deleted by sync.
 
 ### Implemented core with limited user-facing scope
 
 - **Peer transport core**: an async TCP JSON-line peer listener/client and temporary-host test
   flow exist in `src-tauri/src/sync/transport.rs` and are covered by Rust tests. The Owner
-  join-request receiver is wired into the app, while automatic package sync (peer discovery,
-  starting/stopping a temporary host from the UI and downloading packages) is still not exposed as
-  an end-user workflow. The transport is currently plaintext TCP and uses symmetric HMAC-SHA256
+  join-request receiver and manual peer pull/download are wired into the app; automatic peer
+  discovery and starting/stopping a temporary host from the UI are still not exposed as
+  end-user workflows. The transport is currently plaintext TCP and uses symmetric HMAC-SHA256
   signing; do not expose it to untrusted networks.
 
 ### Planned or experimental (not part of the v0.4.1 feature guarantee)

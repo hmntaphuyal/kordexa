@@ -106,6 +106,14 @@ export interface JoinGroupResult {
   joinRequestCode: string;
 }
 
+export interface SyncPullResult {
+  group: SyncGroup;
+  synced: boolean;
+  versionNumber: number;
+  source: string | null;
+  message: string;
+}
+
 export interface SyncReceiverInfo {
   listening: boolean;
   port: number | null;

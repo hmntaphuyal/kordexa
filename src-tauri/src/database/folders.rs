@@ -4,7 +4,7 @@ use crate::error::AppError;
 use crate::models::{Folder, FolderDeleteResult};
 use crate::validation::ValidatedFolderInput;
 
-const FOLDER_COLUMNS: &str = "id, name, parent_id, created_at, updated_at";
+const FOLDER_COLUMNS: &str = "id, name, parent_id, created_at, updated_at, scope, sync_group_id";
 
 fn row_to_folder(row: &Row<'_>) -> rusqlite::Result<Folder> {
     Ok(Folder {
@@ -13,6 +13,8 @@ fn row_to_folder(row: &Row<'_>) -> rusqlite::Result<Folder> {
         parent_id: row.get(2)?,
         created_at: row.get(3)?,
         updated_at: row.get(4)?,
+        scope: row.get(5)?,
+        sync_group_id: row.get(6)?,
     })
 }
 

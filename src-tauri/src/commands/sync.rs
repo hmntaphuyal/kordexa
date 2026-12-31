@@ -4,14 +4,15 @@ use crate::error::AppError;
 use crate::state::AppState;
 use crate::sync::package::{ImportDiffPreview, SignedSyncPackage};
 use crate::sync::{
-    accept_join_request_code, add_peer, apply_verified_package, approve_or_revoke_member,
-    build_join_request_code, create_group, delete_group, deliver_join_request,
-    encode_invitation_code, export_package_json, group_invitation, join_group_request,
-    list_audit_events, list_groups, list_members, list_peers, list_versions, normalize_endpoints,
-    parse_invitation_code, preview_package_import, publish_version, restore_version_as_new,
-    rotate_group_key, set_group_hosting, set_group_paused, transfer_ownership, CreateGroupInput,
-    CreateGroupResult, GroupInvitation, JoinByCodeInput, JoinGroupInput, JoinGroupResult,
-    SyncAuditEvent, SyncGroup, SyncMember, SyncPeerRecord, SyncReceiverInfo, SyncVersionSummary,
+    accept_join_request_code, add_peer, add_peer_endpoints, apply_verified_package,
+    approve_or_revoke_member, build_join_request_code, create_group, delete_group,
+    deliver_join_request, encode_invitation_code, export_package_json, group_invitation,
+    join_group_request, list_audit_events, list_groups, list_members, list_peers, list_versions,
+    normalize_endpoints, parse_invitation_code, preview_package_import, publish_version,
+    pull_latest_from_peers, restore_version_as_new, rotate_group_key, set_group_hosting,
+    set_group_paused, set_shared_scope, transfer_ownership, CreateGroupInput, CreateGroupResult,
+    GroupInvitation, JoinByCodeInput, JoinGroupInput, JoinGroupResult, SyncAuditEvent, SyncGroup,
+    SyncMember, SyncPeerRecord, SyncPullResult, SyncReceiverInfo, SyncVersionSummary,
 };
 
 #[tauri::command]
@@ -39,6 +40,7 @@ pub async fn sync_join_group(
     let endpoints = normalize_endpoints(input.owner_address.as_deref())?;
     let (group, join_request_code) = state.service.with_db_and_credentials(|conn, creds| {
         let group = join_group_request(conn, creds, &input)?;
+        add_peer_endpoints(conn, &group.id, &endpoints)?;
         let code = build_join_request_code(conn, creds, &group.id)?;
         Ok((group, code))
     })?;
@@ -70,6 +72,7 @@ pub async fn sync_join_group_by_code(
     };
     let (group, join_request_code) = state.service.with_db_and_credentials(|conn, creds| {
         let group = join_group_request(conn, creds, &join_input)?;
+        add_peer_endpoints(conn, &group.id, &endpoints)?;
         let code = build_join_request_code(conn, creds, &group.id)?;
         Ok((group, code))
     })?;
@@ -306,4 +309,27 @@ pub fn sync_add_peer(
     state
         .service
         .with_db_and_credentials(|conn, _| add_peer(conn, &group_id, &address, port))
+}
+
+#[tauri::command]
+pub async fn sync_pull_latest(
+    state: State<'_, AppState>,
+    group_id: String,
+) -> Result<SyncPullResult, AppError> {
+    let database = state.service.database();
+    let credentials = state.service.credentials();
+    pull_latest_from_peers(database, credentials, &group_id).await
+}
+
+#[tauri::command]
+pub fn sync_set_shared_scope(
+    state: State<'_, AppState>,
+    group_id: String,
+    record_type: String,
+    record_id: String,
+    shared: bool,
+) -> Result<(), AppError> {
+    state.service.with_db_and_credentials(|conn, _| {
+        set_shared_scope(conn, &group_id, &record_type, &record_id, shared)
+    })
 }

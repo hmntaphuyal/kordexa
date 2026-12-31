@@ -67,10 +67,10 @@
   --shadow-popover: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-panel: 0 0 0 1px rgba(0, 0, 0, 0.35);
 
-  --terminal-bg: #0b0f0e;
-  --terminal-fg: #d7e2df;
-  --terminal-cursor: #00d6a3;
-  --terminal-cursor-accent: #0b0f0e;
+  --terminal-bg: #1e1e1e;
+  --terminal-fg: #e6e6e6;
+  --terminal-cursor: #e6e6e6;
+  --terminal-cursor-accent: #1e1e1e;
   --terminal-selection: rgba(0, 214, 163, 0.28);
 
   --search-match-bg: #143c34;
